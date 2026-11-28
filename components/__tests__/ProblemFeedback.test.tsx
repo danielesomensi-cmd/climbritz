@@ -84,6 +84,19 @@ describe('ProblemFeedback', () => {
     expect(sendMock).toHaveBeenCalledWith('G1', { perceived_difficulty: null });
   });
 
+  it('says "Saved" once the server confirms, and not before', async () => {
+    let resolve: (v: never) => void = () => {};
+    sendMock.mockReturnValue(new Promise((r) => { resolve = r; }));
+    render(<ProblemFeedback generationId="G1" />);
+    fireEvent.click(screen.getByTestId('feedback-up'));
+    expect(screen.getByTestId('feedback-error')).toHaveTextContent('');
+    resolve({ generation_id: "G1", rating: "up", perceived_difficulty: null } as never);
+    await waitFor(() =>
+      expect(screen.getByTestId('feedback-error')).toHaveTextContent('Saved'),
+    );
+    expect(screen.getByTestId('feedback-error')).toHaveAttribute('data-status', 'saved');
+  });
+
   it('a failed write reverts the tap and says so inline', async () => {
     sendMock.mockRejectedValue(new Error('offline'));
     render(<ProblemFeedback generationId="G1" initialRating="down" />);
@@ -126,7 +139,8 @@ describe('ProblemFeedback', () => {
       rejectFirst(new Error('late'));
     });
     expect(pressed('feedback-down')).toBe('true');
-    expect(screen.getByTestId('feedback-error')).toBeEmptyDOMElement();
+    // The newer tap was stored, so the line reports that — never the stale failure.
+    expect(screen.getByTestId('feedback-error')).not.toHaveTextContent('Couldn’t save');
   });
 
   it('switching to another generation resets to that generation’s answers', () => {

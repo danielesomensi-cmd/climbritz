@@ -12,9 +12,11 @@ import { haptic } from '@/lib/feedback/haptics';
 
 // Feedback on a generated problem: 👍 / 👎 plus how the grade felt. This is the
 // signal the generator is tuned on, so it is deliberately cheap to give — one
-// tap, optimistic, no account needed (guests rate too), no confirmation.
-// Tapping the active option again clears it. A failed write reverts the tap
-// and says so quietly inline: never a toast, never a redirect.
+// tap, optimistic, no account needed (guests rate too). Tapping the active
+// option again clears it. The line under the chips says what happened —
+// "Saved" once the server confirms (a chip changing colour alone left testers
+// unsure it had been stored), or that it could not be saved, in which case the
+// tap is reverted. Never a toast, never a redirect.
 
 const RATINGS: Array<{ value: FeedbackRating; icon: string; label: string }> = [
   { value: 'up', icon: '👍', label: 'Good problem' },
@@ -47,7 +49,7 @@ export default function ProblemFeedback({
     rating: initialRating,
     perceived_difficulty: initialPerceivedDifficulty,
   });
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'saved' | 'failed'>('idle');
 
   // What the server last confirmed (what a failed write reverts to), and a
   // per-field counter so a slow response never overwrites a newer tap.
@@ -69,7 +71,7 @@ export default function ProblemFeedback({
     confirmed.current = next;
     seq.current = { rating: 0, perceived_difficulty: 0 };
     setValue(next);
-    setFailed(false);
+    setStatus('idle');
   }, [generationId, initialRating, initialPerceivedDifficulty]);
 
   const update = <K extends keyof GenerationFeedback>(field: K, tapped: GenerationFeedback[K]) => {
@@ -77,18 +79,19 @@ export default function ProblemFeedback({
     const ticket = ++seq.current[field];
     const forGeneration = generationId;
     setValue((v) => ({ ...v, [field]: next }));
-    setFailed(false);
+    setStatus('idle');
     void haptic('light');
     sendGenerationFeedback(generationId, { [field]: next } as Partial<GenerationFeedback>)
       .then(() => {
         if (currentGeneration.current !== forGeneration) return;
         confirmed.current = { ...confirmed.current, [field]: next };
+        if (mounted.current && seq.current[field] === ticket) setStatus('saved');
       })
       .catch(() => {
         if (!mounted.current || currentGeneration.current !== forGeneration) return;
         if (seq.current[field] !== ticket) return;
         setValue((v) => ({ ...v, [field]: confirmed.current[field] }));
-        setFailed(true);
+        setStatus('failed');
       });
   };
 
@@ -128,11 +131,13 @@ export default function ProblemFeedback({
       </div>
       <p
         data-testid="feedback-error"
+        data-status={status}
         role="status"
         aria-live="polite"
-        className="min-h-[1rem] text-xs text-zinc-500"
+        className={`min-h-[1rem] text-xs ${status === 'saved' ? 'text-emerald-400' : 'text-zinc-500'}`}
       >
-        {failed ? 'Couldn’t save feedback' : ''}
+        {status === 'failed' && 'Couldn’t save feedback'}
+        {status === 'saved' && '✓ Saved — thanks, this helps improve the generator'}
       </p>
     </section>
   );
