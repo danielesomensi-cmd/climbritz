@@ -1,23 +1,28 @@
-"""A026 — Problem Generator (Remix v1) API.
+"""A026 — Problem Generator (Remix) API.
 
 POST /api/climbs/generate  → remix a fresh problem from the matching pool.
 
 Thin layer: build the pool with the SAME ``_build_search_filters`` path
-Discovery uses, then hand injected hold data to the pure
-``problem_generator.remix``. Ephemeral — nothing is persisted.
+Discovery uses, then hand injected hold data (and the corpus-learned grade
+model for the angle) to the pure ``problem_generator.remix``. Ephemeral —
+nothing is persisted; each roll is written to the application log only.
+
+Public: no account needed to generate (guest mode — sign-in is only asked
+when saving). The caller's id, when present, is only logged.
 """
 
+import logging
 import random
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.core.deps import get_current_user_id
+from app.core.deps import get_optional_user_id
 from app.schemas.generate import (
     GenerateMeta,
     GenerateRequest,
     GenerateResponse,
 )
-from app.services import problem_generator
+from app.services import grade_model_service, problem_generator
 from app.services.climb_service import (
     count_matching_climbs,
     get_holds_for_climbs,
@@ -30,6 +35,7 @@ from app.services.problem_generator import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # Module-level defaults (Phase-0-derived; live in GeneratorConfig).
 CONFIG = GeneratorConfig()
@@ -43,7 +49,7 @@ _TOO_SMALL_DETAIL = (
 @router.post("/generate", response_model=GenerateResponse)
 def generate(
     payload: GenerateRequest,
-    current_user_id: str = Depends(get_current_user_id),
+    current_user_id: str | None = Depends(get_optional_user_id),
 ):
     """Generate a remixed problem from real climbs matching the filters.
 
@@ -62,31 +68,65 @@ def generate(
     if count_matching_climbs(**filter_kwargs) < CONFIG.min_pool_size:
         raise HTTPException(status_code=422, detail=_TOO_SMALL_DETAIL)
 
-    # Sample the pool (popularity-sorted: the most "real" climbs lead and
-    # make the best seeds). Phase 0: ~300 climbs saturate the hold grid.
+    # Sample the pool: the most-climbed problems always lead (the most
+    # "real" seeds), topped up with a random draw from the whole matching
+    # set so rolls aren't always remixes of the same classics.
     climbs = search_climbs(
-        sort="popularity", limit=CONFIG.sample_limit, **filter_kwargs
+        sort="popularity", limit=CONFIG.popular_limit, **filter_kwargs
     )
+    seen = {c["uuid"] for c in climbs}
+    for c in search_climbs(sort="random", limit=CONFIG.sample_limit, **filter_kwargs):
+        if len(climbs) >= CONFIG.sample_limit:
+            break
+        if c["uuid"] not in seen:
+            seen.add(c["uuid"])
+            climbs.append(c)
     holds_map = get_holds_for_climbs([c["uuid"] for c in climbs])
+    difficulty = {c["uuid"]: c["difficulty"] for c in climbs}
     pool = [
         {
             "uuid": c["uuid"],
             "ascensionist_count": c["ascensionist_count"],
+            "is_nomatch": c["is_nomatch"],
             "holds": holds_map.get(c["uuid"], []),
         }
         for c in climbs
     ]
 
+    model = grade_model_service.get_grade_model(payload.angle)
     try:
-        result = problem_generator.remix(pool, config=CONFIG, rng=random.Random())
+        result = problem_generator.remix(
+            pool,
+            config=CONFIG,
+            rng=random.Random(),
+            grade_model=model.predict if model else None,
+        )
     except (PoolTooSmallError, CannotGenerateError) as exc:
         raise HTTPException(status_code=422, detail=_TOO_SMALL_DETAIL) from exc
+
+    drift = result["grade_drift"]
+    estimated = (
+        round(difficulty[result["seed_uuid"]] + drift, 1) if drift is not None else None
+    )
+    # Generation log (no table yet): enough to measure seed spread, drift
+    # and how often the checks fail from the application logs.
+    logger.info(
+        "generate angle=%s grades=%s-%s moves=%s pool=%d seed=%s swapped=%d "
+        "drift=%s checks_passed=%s signed_in=%s",
+        payload.angle, payload.grade_min, payload.grade_max, payload.moves,
+        len(pool), result["seed_uuid"], result["swapped_count"],
+        None if drift is None else round(drift, 2),
+        result["checks_passed"], current_user_id is not None,
+    )
 
     return GenerateResponse(
         holds=result["holds"],
         meta=GenerateMeta(
             seed_uuid=result["seed_uuid"],
             swapped_count=result["swapped_count"],
+            estimated_difficulty=estimated,
+            grade_drift=None if drift is None else round(drift, 2),
+            checks_passed=result["checks_passed"],
             filters={
                 "angle": payload.angle,
                 "grade_min": payload.grade_min,

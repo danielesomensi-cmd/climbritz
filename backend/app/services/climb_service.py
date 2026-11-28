@@ -31,6 +31,9 @@ SORT_OPTIONS: dict[str, str] = {
     "quality": "cs.quality_average DESC, cs.ascensionist_count DESC",
     "grade_asc": "cs.display_difficulty ASC, cs.ascensionist_count DESC",
     "grade_desc": "cs.display_difficulty DESC, cs.ascensionist_count DESC",
+    # Internal (problem generator pool sampling). Not part of the public
+    # search API — its ``SortField`` literal does not include it.
+    "random": "RANDOM()",
 }
 
 
@@ -238,8 +241,15 @@ def search_climbs(
             "setter": row["setter_username"],
             "grade": row["boulder_name"],
             "angle": row["angle"],
+            "difficulty": round(row["display_difficulty"], 2),
             "ascensionist_count": row["ascensionist_count"],
-            "quality_average": round(row["quality_average"], 2),
+            # ~1% of rows have no quality vote (never among the most
+            # popular, but the generator's random pool sample reaches them).
+            "quality_average": (
+                round(row["quality_average"], 2)
+                if row["quality_average"] is not None
+                else None
+            ),
             "is_nomatch": bool(row["is_nomatch"]),
         }
         for row in rows

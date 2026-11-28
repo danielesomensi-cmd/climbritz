@@ -12,6 +12,10 @@ from app.services.problem_generator import (
     CannotGenerateError,
     GeneratorConfig,
     PoolTooSmallError,
+    _build_candidate_index,
+    _pick_replacement,
+    _weighted_seed_order,
+    hand_bottleneck,
     remix,
 )
 
@@ -52,7 +56,11 @@ def _seed_holds(pool, uuid):
 
 def test_returns_valid_structure():
     result = remix(_grid_pool(), config=CONFIG, rng=random.Random(1))
-    assert set(result) == {"holds", "seed_uuid", "swapped_count"}
+    assert set(result) == {
+        "holds", "seed_uuid", "swapped_count", "grade_drift", "checks_passed",
+    }
+    assert result["grade_drift"] is None  # no grade model injected
+    assert result["checks_passed"] is True
     assert result["seed_uuid"].startswith("P")
     for h in result["holds"]:
         assert set(h) == {"placement_id", "role"}
@@ -133,3 +141,120 @@ def test_deterministic_with_seeded_rng():
     a = remix(_grid_pool(), config=CONFIG, rng=random.Random(42))
     b = remix(_grid_pool(), config=CONFIG, rng=random.Random(42))
     assert a == b
+
+
+# ---------------------------------------------------------------- v2 ----
+
+
+def _xy(pool):
+    return {
+        h["placement_id"]: (h["x"], h["y"]) for c in pool for h in c["holds"]
+    }
+
+
+def _with_xy(holds, xy):
+    return [{**h, "x": xy[h["placement_id"]][0], "y": xy[h["placement_id"]][1]} for h in holds]
+
+
+def test_hand_bottleneck_is_widest_mst_edge():
+    assert hand_bottleneck([]) == 0.0
+    assert hand_bottleneck([(0, 0)]) == 0.0
+    # Two tight clusters 40 apart: nearest-neighbour gaps are 8, but the
+    # climber still has to cross 40.
+    assert hand_bottleneck([(0, 0), (8, 0), (48, 0), (56, 0)]) == 40.0
+
+
+def test_replacement_is_weighted_by_pool_usage():
+    hold = {"placement_id": 1, "role": "middle", "x": 0, "y": 96}
+    pool = [{"uuid": "seed", "ascensionist_count": 1, "holds": [hold]}]
+    rare = {"placement_id": 2, "role": "middle", "x": 8, "y": 96}
+    common = {"placement_id": 3, "role": "middle", "x": -8, "y": 96}
+    pool.append({"uuid": "r", "ascensionist_count": 1, "holds": [rare]})
+    pool += [
+        {"uuid": f"c{i}", "ascensionist_count": 1, "holds": [common]}
+        for i in range(19)
+    ]
+    index = _build_candidate_index(pool)
+    rng = random.Random(7)
+    picks = Counter(
+        _pick_replacement(hold, index, {1}, CONFIG, rng)[0] for _ in range(400)
+    )
+    # 19:1 usage → the common hold is picked ~95% of the time.
+    assert picks[3] > 340 and picks[2] > 0
+
+
+def test_nomatch_climbs_are_never_seeds():
+    pool = _grid_pool()
+    for c in pool[1:]:
+        c["is_nomatch"] = True
+    for s in range(20):
+        assert remix(pool, config=CONFIG, rng=random.Random(s))["seed_uuid"] == "P00"
+
+
+def test_seed_weighting_is_flattened_by_sqrt():
+    pool = [
+        {"uuid": "classic", "ascensionist_count": 10_000, "holds": []},
+        {"uuid": "obscure", "ascensionist_count": 100, "holds": []},
+    ]
+    rng = random.Random(3)
+    first = Counter(_weighted_seed_order(pool, rng, 1)[0]["uuid"] for _ in range(2000))
+    # sqrt weights are 100:10 → ~9% obscure (linear would be ~1%).
+    assert 120 < first["obscure"] < 260
+
+
+def test_reach_never_exceeds_seed_or_pool_limit():
+    pool = _grid_pool()
+    xy = _xy(pool)
+
+    def reach(holds):
+        return hand_bottleneck(
+            [(h["x"], h["y"]) for h in holds if h["role"] != "foot_only"]
+        )
+
+    pool_limit = sorted(reach(c["holds"]) for c in pool)[-1]
+    for s in range(40):
+        result = remix(pool, config=CONFIG, rng=random.Random(s))
+        if result["checks_passed"]:
+            seed = _seed_holds(pool, result["seed_uuid"])
+            assert reach(_with_xy(result["holds"], xy)) <= max(reach(seed), pool_limit) + 1e-9
+
+
+def test_grade_drift_within_tolerance_when_checks_pass():
+    pool = _grid_pool()
+    xy = _xy(pool)
+
+    # Toy model: difficulty rises with the mean x of the hand holds.
+    def model(holds):
+        hands = [h for h in holds if h["role"] != "foot_only"]
+        return sum(h["x"] for h in hands) / len(hands) / 8
+
+    for s in range(40):
+        result = remix(pool, config=CONFIG, rng=random.Random(s), grade_model=model)
+        seed = _seed_holds(pool, result["seed_uuid"])
+        expected = model(_with_xy(result["holds"], xy)) - model(seed)
+        assert result["grade_drift"] == pytest.approx(expected)
+        if result["checks_passed"]:
+            assert abs(result["grade_drift"]) <= CONFIG.max_grade_drift
+
+
+def test_falls_back_to_least_drift_when_nothing_passes():
+    pool = _grid_pool()
+    calls = {"n": 0}
+
+    # Every remix "drifts" by a different, always-too-large amount.
+    def model(holds):
+        calls["n"] += 1
+        return 0.0 if calls["n"] % 2 else 5.0 + calls["n"]
+
+    result = remix(pool, config=CONFIG, rng=random.Random(2), grade_model=model)
+    assert result["checks_passed"] is False
+    assert result["swapped_count"] >= 2
+    # First scored candidate has the smallest drift (5 + 2) and is kept.
+    assert result["grade_drift"] == pytest.approx(7.0)
+
+
+def test_grade_model_returning_none_skips_the_check():
+    result = remix(
+        _grid_pool(), config=CONFIG, rng=random.Random(4), grade_model=lambda h: None
+    )
+    assert result["grade_drift"] is None and result["checks_passed"] is True

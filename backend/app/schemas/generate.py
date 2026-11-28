@@ -42,6 +42,14 @@ class GenerateMeta(BaseModel):
     seed_uuid: str
     swapped_count: int
     filters: dict
+    # v2 quality scoring. ``estimated_difficulty`` = the seed's grade plus
+    # the grade model's drift for this remix (numeric, same scale as
+    # ``grade_min``/``grade_max``); None when the angle has too little data
+    # to fit a model. ``checks_passed`` is False when no candidate passed
+    # the reach + grade-drift checks and the best one was returned anyway.
+    estimated_difficulty: float | None = None
+    grade_drift: float | None = None
+    checks_passed: bool = True
 
 
 class GenerateResponse(BaseModel):

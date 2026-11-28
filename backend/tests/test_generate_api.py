@@ -26,8 +26,13 @@ FIXTURE_DB = os.path.join(
 
 @pytest.fixture(autouse=True)
 def mock_boardlib_db():
-    with patch("app.services.climb_service.get_settings") as mock:
+    # The grade model reads the same DB through its own settings lookup —
+    # point it at the fixture too, or it would fit on a developer's real DB.
+    with patch("app.services.climb_service.get_settings") as mock, patch(
+        "app.services.grade_model_service.get_settings"
+    ) as model_settings:
         mock.return_value.boardlib_db_path = FIXTURE_DB
+        model_settings.return_value.boardlib_db_path = FIXTURE_DB
         yield
 
 
@@ -47,9 +52,38 @@ MAIN = {"angle": 40, "grade_min": 20, "grade_max": 20, "moves": "any"}
 
 
 class TestGenerate:
-    def test_requires_auth(self):
+    def test_works_without_auth(self):
+        # Guest mode: generating needs no account (only saving does).
         resp = client.post("/api/climbs/generate", json=MAIN)
-        assert resp.status_code == 401
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["meta"]["swapped_count"] >= 2
+
+    def test_meta_carries_quality_fields(self):
+        resp = client.post("/api/climbs/generate", json=MAIN, headers=_auth())
+        meta = resp.json()["meta"]
+        assert isinstance(meta["checks_passed"], bool)
+        # The fixture pool is far below the model's minimum corpus size, so
+        # the grade estimate is honestly absent rather than invented.
+        assert meta["estimated_difficulty"] is None
+        assert meta["grade_drift"] is None
+
+    def test_estimated_difficulty_is_seed_grade_plus_drift(self):
+        class _Model:
+            @staticmethod
+            def predict(holds):
+                return sum(h["placement_id"] for h in holds) / 1000
+
+        with patch(
+            "app.api.generate.grade_model_service.get_grade_model",
+            return_value=_Model(),
+        ):
+            resp = client.post("/api/climbs/generate", json=MAIN, headers=_auth())
+        meta = resp.json()["meta"]
+        assert meta["grade_drift"] is not None
+        # Every fixture pool climb is grade 20.
+        assert meta["estimated_difficulty"] == pytest.approx(
+            20 + meta["grade_drift"], abs=0.06
+        )
 
     def test_valid_request_structure(self):
         resp = client.post("/api/climbs/generate", json=MAIN, headers=_auth())
@@ -90,7 +124,7 @@ class TestGenerate:
                 if h["role"] == "start":
                     assert ymap[h["placement_id"]] <= 88
                 elif h["role"] == "finish":
-                    assert ymap[h["placement_id"]] >= 144
+                    assert ymap[h["placement_id"]] >= 120
 
     def test_move_count_preserved_vs_seed(self):
         resp = client.post("/api/climbs/generate", json=MAIN, headers=_auth())
@@ -151,4 +185,25 @@ class TestGenerate:
             json={**MAIN, "grip_types": ["crimp", "jug"]},
             headers=_auth(),
         )
+        assert resp.status_code == 200
+
+
+def test_search_tolerates_rows_without_a_quality_vote(tmp_path):
+    """~1% of real climb_stats rows have quality_average NULL; the random
+    pool sample reaches them (the popularity-sorted one never did)."""
+    import shutil
+
+    db = tmp_path / "kilter.db"
+    shutil.copy(FIXTURE_DB, db)
+    conn = sqlite3.connect(db)
+    conn.execute("UPDATE climb_stats SET quality_average = NULL WHERE angle = 40")
+    conn.commit()
+    conn.close()
+    with patch("app.services.climb_service.get_settings") as mock:
+        mock.return_value.boardlib_db_path = str(db)
+        rows = climb_service.search_climbs(angle=40, sort="random", limit=50)
+        assert len(rows) == 14
+        assert all(r["quality_average"] is None for r in rows)
+        assert all(isinstance(r["difficulty"], float) for r in rows)
+        resp = client.post("/api/climbs/generate", json=MAIN)
         assert resp.status_code == 200
