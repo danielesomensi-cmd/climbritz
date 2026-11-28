@@ -4,6 +4,8 @@ import Capacitor
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
+    // Kept in sync by SceneDelegate: Capacitor and its plugins still reach the
+    // window through `UIApplication.shared.delegate?.window`.
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -46,4 +48,65 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
     }
 
+}
+
+// UIScene life cycle. Mandatory from iOS 27 for apps built with the iOS 27 SDK:
+// without a scene manifest UIKit traps at launch
+// (`__UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`) — builds
+// 33/34 crashed on open on iOS 27.0.1 for exactly this.
+//
+// The scene is configured in Info.plist (`UIApplicationSceneManifest`, storyboard
+// `Main`), so UIKit creates the window and assigns it to `window` here. With
+// scenes UIKit no longer calls the AppDelegate URL / user-activity callbacks, so
+// they are forwarded to Capacitor's proxy from the scene equivalents below.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        syncAppDelegateWindow()
+        // Cold start from a link: deliver it once the bridge has loaded.
+        let urlContexts = connectionOptions.urlContexts
+        let activities = connectionOptions.userActivities
+        if !urlContexts.isEmpty || !activities.isEmpty {
+            DispatchQueue.main.async {
+                self.open(urlContexts)
+                activities.forEach { self.continueActivity($0) }
+            }
+        }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        syncAppDelegateWindow()
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        open(URLContexts)
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        continueActivity(userActivity)
+    }
+
+    private func syncAppDelegateWindow() {
+        (UIApplication.shared.delegate as? AppDelegate)?.window = window
+    }
+
+    private func open(_ contexts: Set<UIOpenURLContext>) {
+        for context in contexts {
+            var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+            if let source = context.options.sourceApplication {
+                options[.sourceApplication] = source
+            }
+            if let annotation = context.options.annotation {
+                options[.annotation] = annotation
+            }
+            options[.openInPlace] = context.options.openInPlace
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: options)
+        }
+    }
+
+    private func continueActivity(_ userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
 }
