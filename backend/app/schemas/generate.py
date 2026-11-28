@@ -1,5 +1,7 @@
 """A026 — Problem Generator (Remix v1) request/response schemas."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.climb import MovesFilter
@@ -50,8 +52,25 @@ class GenerateMeta(BaseModel):
     estimated_difficulty: float | None = None
     grade_drift: float | None = None
     checks_passed: bool = True
+    # GEN-3 — id of the stored roll (feedback + save link). None when the
+    # roll could not be recorded; the problem itself is still returned.
+    generation_id: str | None = None
 
 
 class GenerateResponse(BaseModel):
     holds: list[GeneratedHold]
     meta: GenerateMeta
+
+
+class GenerationFeedbackRequest(BaseModel):
+    """Partial update: only the keys present are changed; an explicit null
+    clears that answer."""
+
+    rating: Literal["up", "down"] | None = None
+    perceived_difficulty: Literal["too_easy", "right", "too_hard"] | None = None
+
+
+class GenerationFeedbackResponse(BaseModel):
+    generation_id: str
+    rating: str | None = None
+    perceived_difficulty: str | None = None

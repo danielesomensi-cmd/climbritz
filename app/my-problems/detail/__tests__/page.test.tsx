@@ -20,6 +20,7 @@ jest.mock('@/app/lib/api', () => {
     getUserClimb: jest.fn(),
     patchMyClimb: jest.fn(),
     deleteMyClimb: jest.fn(),
+    sendGenerationFeedback: jest.fn(),
   };
 });
 
@@ -47,6 +48,7 @@ import {
   getUserClimb,
   patchMyClimb,
   deleteMyClimb,
+  sendGenerationFeedback,
 } from '@/app/lib/api';
 import { loadCreateDraft } from '../../../create/draft-storage';
 
@@ -54,6 +56,7 @@ const detailMock = getMyClimbDetail as jest.MockedFunction<typeof getMyClimbDeta
 const userClimbMock = getUserClimb as jest.MockedFunction<typeof getUserClimb>;
 const patchMock = patchMyClimb as jest.MockedFunction<typeof patchMyClimb>;
 const deleteMock = deleteMyClimb as jest.MockedFunction<typeof deleteMyClimb>;
+const feedbackMock = sendGenerationFeedback as jest.MockedFunction<typeof sendGenerationFeedback>;
 
 const PROBLEM = {
   uuid: 'GEN-1',
@@ -174,5 +177,33 @@ describe('MyProblemDetailPage', () => {
     fireEvent.click(screen.getByTestId('delete-btn'));
     expect(deleteMock).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
+  });
+
+  describe('feedback on the generator roll', () => {
+    it('is hidden for a problem with no recorded roll', async () => {
+      render(<MyProblemDetailPage />);
+      await waitFor(() => expect(screen.getByTestId('problem-name')).toBeInTheDocument());
+      expect(screen.queryByTestId('problem-feedback')).not.toBeInTheDocument();
+    });
+
+    it('is prefilled from the saved feedback and sends changes for that roll', async () => {
+      detailMock.mockResolvedValue({
+        ...PROBLEM,
+        generation_id: 'ROLL-9',
+        feedback: { rating: 'up', perceived_difficulty: null },
+      });
+      feedbackMock.mockResolvedValue({
+        generation_id: 'ROLL-9',
+        rating: 'up',
+        perceived_difficulty: 'too_hard',
+      });
+      render(<MyProblemDetailPage />);
+      await waitFor(() => expect(screen.getByTestId('problem-feedback')).toBeInTheDocument());
+      expect(screen.getByText('How did it climb?')).toBeInTheDocument();
+      expect(screen.getByTestId('feedback-up')).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(screen.getByTestId('feedback-too_hard'));
+      expect(feedbackMock).toHaveBeenCalledWith('ROLL-9', { perceived_difficulty: 'too_hard' });
+    });
   });
 });

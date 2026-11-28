@@ -5,24 +5,37 @@ POST /api/climbs/generate  → remix a fresh problem from the matching pool.
 Thin layer: build the pool with the SAME ``_build_search_filters`` path
 Discovery uses, then hand injected hold data (and the corpus-learned grade
 model for the angle) to the pure ``problem_generator.remix``. Ephemeral —
-nothing is persisted; each roll is written to the application log only.
+the problem itself is not saved, but each roll is recorded in
+``problem_generations`` (GEN-3) so it can receive feedback:
 
-Public: no account needed to generate (guest mode — sign-in is only asked
-when saving). The caller's id, when present, is only logged.
+PUT /api/climbs/generations/{id}/feedback  → 👍/👎 + perceived difficulty.
+
+Public: no account needed to generate or to give feedback (guest mode —
+sign-in is only asked when saving). The roll's unguessable id is the only
+handle on it. The caller's id, when present, is stored on the roll.
 """
 
 import logging
 import random
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
 
 from app.core.deps import get_optional_user_id
 from app.schemas.generate import (
     GenerateMeta,
     GenerateRequest,
     GenerateResponse,
+    GenerationFeedbackRequest,
+    GenerationFeedbackResponse,
 )
-from app.services import grade_model_service, problem_generator
+from app.services import (
+    generation_log_service,
+    grade_model_service,
+    problem_generator,
+)
 from app.services.climb_service import (
     count_matching_climbs,
     get_holds_for_climbs,
@@ -50,6 +63,7 @@ _TOO_SMALL_DETAIL = (
 def generate(
     payload: GenerateRequest,
     current_user_id: str | None = Depends(get_optional_user_id),
+    db: Session = Depends(get_db),
 ):
     """Generate a remixed problem from real climbs matching the filters.
 
@@ -108,8 +122,21 @@ def generate(
     estimated = (
         round(difficulty[result["seed_uuid"]] + drift, 1) if drift is not None else None
     )
-    # Generation log (no table yet): enough to measure seed spread, drift
-    # and how often the checks fail from the application logs.
+    drift_rounded = None if drift is None else round(drift, 2)
+    generation_id = generation_log_service.record_generation(
+        db,
+        user_id=current_user_id,
+        angle=payload.angle,
+        grade_min=payload.grade_min,
+        grade_max=payload.grade_max,
+        moves=payload.moves,
+        seed_climb_uuid=result["seed_uuid"],
+        holds=result["holds"],
+        swapped_count=result["swapped_count"],
+        estimated_difficulty=estimated,
+        grade_drift=drift_rounded,
+        checks_passed=result["checks_passed"],
+    )
     logger.info(
         "generate angle=%s grades=%s-%s moves=%s pool=%d seed=%s swapped=%d "
         "drift=%s checks_passed=%s signed_in=%s",
@@ -127,6 +154,7 @@ def generate(
             estimated_difficulty=estimated,
             grade_drift=None if drift is None else round(drift, 2),
             checks_passed=result["checks_passed"],
+            generation_id=generation_id,
             filters={
                 "angle": payload.angle,
                 "grade_min": payload.grade_min,
@@ -134,4 +162,28 @@ def generate(
                 "moves": payload.moves,
             },
         ),
+    )
+
+
+@router.put(
+    "/generations/{generation_id}/feedback",
+    response_model=GenerationFeedbackResponse,
+)
+def put_generation_feedback(
+    generation_id: str,
+    body: GenerationFeedbackRequest,
+    db: Session = Depends(get_db),
+):
+    """Record what the climber thought of a generated problem. Partial:
+    only the keys sent are changed (null clears). 404 for an unknown roll."""
+    changes = {k: getattr(body, k) for k in body.model_fields_set}
+    row = generation_log_service.set_feedback(
+        db, generation_id=generation_id, changes=changes
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Generation not found")
+    return GenerationFeedbackResponse(
+        generation_id=row.id,
+        rating=row.rating,
+        perceived_difficulty=row.perceived_difficulty,
     )

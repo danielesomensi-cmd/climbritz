@@ -46,3 +46,15 @@ export function splitGrade(gradeString: string): { font: string; v: string } {
 export function gradeByDifficulty(difficulty: number): Grade | undefined {
   return GRADES.find((g) => g.difficulty === Math.round(difficulty));
 }
+
+/** "6b+/V4" label for a numeric difficulty (rounded to the nearest grade,
+ *  clamped to the table). `null` for a missing / non-finite value. The format
+ *  is the one the API uses for grade strings, so it can be sent back as-is. */
+export function gradeLabelForDifficulty(
+  difficulty: number | null | undefined,
+): string | null {
+  if (typeof difficulty !== 'number' || !Number.isFinite(difficulty)) return null;
+  const clamped = Math.min(MAX_DIFFICULTY, Math.max(MIN_DIFFICULTY, Math.round(difficulty)));
+  const grade = GRADES.find((g) => g.difficulty === clamped);
+  return grade ? `${grade.font}/${grade.v}` : null;
+}

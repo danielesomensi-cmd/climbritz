@@ -26,6 +26,9 @@ class MyClimbCreate(BaseModel):
     # sets both. Absent → server-side naming / seed grade as in v1.
     name: Optional[str] = Field(default=None, min_length=1, max_length=60)
     grade: Optional[str] = Field(default=None, max_length=20)
+    # GEN-3 — the roll this problem came from (links the save to the
+    # generation log; unknown / foreign ids are ignored, never an error).
+    generation_id: Optional[str] = Field(default=None, max_length=36)
 
 
 class MyClimbPatch(BaseModel):
@@ -71,8 +74,17 @@ class MyClimbResponse(BaseModel):
     updated_at: datetime
 
 
+class GenerationFeedback(BaseModel):
+    rating: Optional[str] = None
+    perceived_difficulty: Optional[str] = None
+
+
 class MyClimbDetail(MyClimbResponse):
     """Detail incl. parsed holds — same HoldPosition shape as the BoardLib
     detail endpoint so the frontend board/BLE path is identical."""
 
     holds: list[HoldPosition]
+    # GEN-3 — present when the problem was saved from a recorded roll; the
+    # detail page shows the feedback control only then.
+    generation_id: Optional[str] = None
+    feedback: Optional[GenerationFeedback] = None

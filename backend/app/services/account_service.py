@@ -27,6 +27,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.models.climb_log import ClimbLog
+from app.models.problem_generation import ProblemGeneration
 from app.models.user import User
 from app.models.user_climb import UserClimb
 from app.models.user_generated_climb import UserGeneratedClimb
@@ -95,6 +96,7 @@ def delete_user_account(db: Session, user_id: str) -> dict[str, int]:
         ("user_climbs", UserClimb),
         ("user_hold_classifications", UserHoldClassification),
         ("user_generated_climbs", UserGeneratedClimb),
+        ("problem_generations", ProblemGeneration),
         ("video_uploads", VideoUpload),
     ):
         counts[key] = (

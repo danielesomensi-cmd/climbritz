@@ -174,6 +174,7 @@ function CreatePageInner() {
         angle,
         holds,
         seed_climb_uuid: draft.seed_climb_uuid,
+        generation_id: draft.generation_id,
         hasLogs: draft.hasLogs,
       });
       setSignInPrompt(true);
@@ -202,6 +203,7 @@ function CreatePageInner() {
           frames,
           angle,
           seed_climb_uuid: draft.seed_climb_uuid ?? undefined,
+          ...(draft.generation_id ? { generation_id: draft.generation_id } : {}),
           // Empty name → server proposes one (v1 behavior).
           ...(trimmedName ? { name: trimmedName } : {}),
           ...(grade ? { grade } : {}),

@@ -56,10 +56,14 @@ function getTimezoneHeader(): Record<string, string> {
 
 // --- Fetch wrapper ---
 
+// `publicEndpoint`: the route needs no account (guests call it too). A 401
+// there is surfaced as a plain ApiError — no retry, and above all no bounce
+// to /sign-in, which would yank a guest out of what they were doing.
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
   isRetry = false,
+  publicEndpoint = false,
 ): Promise<T> {
   const authHeaders = await getAuthHeaders();
   const tzHeader = getTimezoneHeader();
@@ -75,6 +79,10 @@ async function apiFetch<T>(
   }
 
   const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+
+  if (response.status === 401 && publicEndpoint) {
+    throw new ApiError(401, 'Not authorized');
+  }
 
   if (response.status === 401 && !isRetry && typeof window !== 'undefined') {
     // Clerk may be mid-refresh. Wait a beat, retry once before deciding.
@@ -342,6 +350,17 @@ export interface GenerateMeta {
     grade_max: number;
     moves: MovesFilter;
   };
+  /** GEN-2 — the seed's grade plus the grade model's drift for this remix
+   *  (numeric, same scale as grade_min/grade_max). null when the angle has
+   *  too little data for a model. Optional: older cached payloads lack it. */
+  estimated_difficulty?: number | null;
+  grade_drift?: number | null;
+  /** false → no candidate passed the reach / grade-drift checks and the
+   *  best one was returned anyway. */
+  checks_passed?: boolean;
+  /** Id of the recorded roll — the handle feedback attaches to. null when
+   *  the server could not record it (feedback is then hidden). */
+  generation_id?: string | null;
 }
 
 export interface GenerateResponse {
@@ -373,6 +392,35 @@ export async function generateProblem(
   });
 }
 
+// --- Feedback on generated problems ---
+
+export type FeedbackRating = 'up' | 'down';
+export type PerceivedDifficulty = 'too_easy' | 'right' | 'too_hard';
+
+export interface GenerationFeedback {
+  rating: FeedbackRating | null;
+  perceived_difficulty: PerceivedDifficulty | null;
+}
+
+export interface GenerationFeedbackResponse extends GenerationFeedback {
+  generation_id: string;
+}
+
+/** PUT /api/climbs/generations/{id}/feedback — anonymous-friendly (guests
+ *  can rate too; a token is attached when signed in). Only the keys present
+ *  in `patch` change; an explicit `null` clears that answer. */
+export async function sendGenerationFeedback(
+  generationId: string,
+  patch: Partial<GenerationFeedback>,
+): Promise<GenerationFeedbackResponse> {
+  return apiFetch<GenerationFeedbackResponse>(
+    `/api/climbs/generations/${encodeURIComponent(generationId)}/feedback`,
+    { method: 'PUT', body: JSON.stringify(patch) },
+    false,
+    true,
+  );
+}
+
 // --- A030: My Problems (saved AI-generated climbs) ---
 
 export interface MyClimb {
@@ -392,6 +440,11 @@ export interface MyClimb {
 
 export interface MyClimbDetail extends MyClimb {
   holds: HoldPosition[];
+  /** The generator roll this problem was saved from (null for blank-board
+   *  problems and ones saved before rolls were recorded). */
+  generation_id?: string | null;
+  /** Feedback already given on that roll, if any. */
+  feedback?: GenerationFeedback | null;
 }
 
 /** POST /api/my-climbs — save a generated problem. The server validates
@@ -405,6 +458,8 @@ export async function saveMyClimb(params: {
   seed_climb_uuid?: string | null;
   name?: string;
   grade?: string;
+  /** Links the saved problem to the generator roll it came from. */
+  generation_id?: string;
 }): Promise<MyClimb> {
   return apiFetch<MyClimb>('/api/my-climbs', {
     method: 'POST',

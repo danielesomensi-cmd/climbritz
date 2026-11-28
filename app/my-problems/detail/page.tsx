@@ -25,6 +25,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import LoadingState from '@/components/ui/LoadingState';
 import Button from '@/components/ui/Button';
 import LogSection from '@/components/LogSection';
+import ProblemFeedback from '@/components/ProblemFeedback';
 import RecentLogs from '@/components/RecentLogs';
 import { climbToLedCommands } from '../../discover/detail/climb-to-leds';
 import { saveCreateDraft } from '../../create/draft-storage';
@@ -271,6 +272,17 @@ function MyProblemDetailPageInner() {
                   .catch(() => {});
               }}
             />
+
+            {/* Feedback on the generator roll this problem came from —
+                asked here because this is where it gets climbed. */}
+            {problem.generation_id && (
+              <ProblemFeedback
+                generationId={problem.generation_id}
+                initialRating={problem.feedback?.rating ?? null}
+                initialPerceivedDifficulty={problem.feedback?.perceived_difficulty ?? null}
+                question="How did it climb?"
+              />
+            )}
 
             <div className="mx-auto w-full max-w-md">
               <ClimbBoardView holds={problem.holds} />

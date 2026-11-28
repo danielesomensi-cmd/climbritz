@@ -17,6 +17,7 @@ jest.mock('@/app/lib/api', () => {
     generateProblem: jest.fn(),
     saveMyClimb: jest.fn(),
     proposeName: jest.fn(),
+    sendGenerationFeedback: jest.fn(),
   };
 });
 
@@ -38,12 +39,20 @@ jest.mock('@/components/BottomNav', () => ({
 }));
 
 import GeneratePage from '../page';
-import { generateProblem, proposeName, saveMyClimb, ApiError } from '@/app/lib/api';
+import {
+  generateProblem,
+  proposeName,
+  saveMyClimb,
+  sendGenerationFeedback,
+  ApiError,
+  type GenerateResponse,
+} from '@/app/lib/api';
 import { loadCreateDraft } from '../../create/draft-storage';
 
 const generateMock = generateProblem as jest.MockedFunction<typeof generateProblem>;
 const saveMock = saveMyClimb as jest.MockedFunction<typeof saveMyClimb>;
 const proposeNameMock = proposeName as jest.MockedFunction<typeof proposeName>;
+const feedbackMock = sendGenerationFeedback as jest.MockedFunction<typeof sendGenerationFeedback>;
 
 const SAVED = {
   uuid: 'GEN-UUID-1',
@@ -78,6 +87,8 @@ beforeEach(() => {
   generateMock.mockReset();
   saveMock.mockReset();
   proposeNameMock.mockReset();
+  feedbackMock.mockReset();
+  feedbackMock.mockResolvedValue({ generation_id: 'ROLL-1', rating: null, perceived_difficulty: null });
   // A031 — name-on-generate fires on every generation; default resolved.
   proposeNameMock.mockResolvedValue({ name: 'Witty Deadpoint', source: 'ai' });
   pushMock.mockReset();
@@ -371,6 +382,104 @@ describe('GeneratePage', () => {
     it('page header says AI Create', () => {
       render(<GeneratePage />);
       expect(screen.getByText('AI Create')).toBeInTheDocument();
+    });
+  });
+
+  describe('GEN-2 — estimated grade + feedback', () => {
+    const SCORED = {
+      ...RESULT,
+      meta: {
+        ...RESULT.meta,
+        estimated_difficulty: 18.6,
+        grade_drift: 0.6,
+        checks_passed: true,
+        generation_id: 'ROLL-1',
+      },
+    };
+
+    const generate = async (result: GenerateResponse) => {
+      generateMock.mockResolvedValue(result);
+      render(<GeneratePage />);
+      fireEvent.click(screen.getByTestId('generate-btn'));
+      await waitFor(() => expect(screen.getByTestId('generate-result')).toBeInTheDocument());
+    };
+
+    it('shows the estimate as a grade label, rounded to the nearest grade', async () => {
+      await generate(SCORED);
+      expect(screen.getByTestId('estimated-grade')).toHaveTextContent('≈ 6b+/V4');
+      expect(screen.getByTestId('generate-note')).not.toHaveTextContent(/harder or easier/i);
+    });
+
+    it('no estimate → no label, and the drift caveat stays', async () => {
+      await generate(RESULT);
+      expect(screen.queryByTestId('estimated-grade')).not.toBeInTheDocument();
+      expect(screen.getByTestId('generate-note')).toHaveTextContent(/harder or easier/i);
+    });
+
+    it('keeps the caveat when the checks did not pass, even with an estimate', async () => {
+      await generate({ ...SCORED, meta: { ...SCORED.meta, checks_passed: false } });
+      expect(screen.getByTestId('estimated-grade')).toBeInTheDocument();
+      expect(screen.getByTestId('generate-note')).toHaveTextContent(/harder or easier/i);
+    });
+
+    it('Save as is sends the estimated grade and the generation id', async () => {
+      saveMock.mockResolvedValue(SAVED);
+      await generate(SCORED);
+      await waitFor(() => expect(screen.getByTestId('generated-name')).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId('save-btn'));
+      await waitFor(() =>
+        expect(saveMock).toHaveBeenCalledWith(
+          expect.objectContaining({ grade: '6b+/V4', generation_id: 'ROLL-1' }),
+        ),
+      );
+    });
+
+    it('Save as is omits grade and generation id when the server gave none', async () => {
+      saveMock.mockResolvedValue(SAVED);
+      await generate(RESULT);
+      fireEvent.click(screen.getByTestId('save-btn'));
+      await waitFor(() => expect(saveMock).toHaveBeenCalled());
+      const body = saveMock.mock.calls[0][0];
+      expect(body).not.toHaveProperty('grade');
+      expect(body).not.toHaveProperty('generation_id');
+    });
+
+    it('Edit carries the estimate and the generation id into the editor draft', async () => {
+      await generate(SCORED);
+      fireEvent.click(screen.getByTestId('edit-btn'));
+      const draft = loadCreateDraft();
+      expect(draft?.grade).toBe('6b+/V4');
+      expect(draft?.generation_id).toBe('ROLL-1');
+    });
+
+    it('shows the feedback row only when the roll was recorded', async () => {
+      await generate(RESULT);
+      expect(screen.queryByTestId('problem-feedback')).not.toBeInTheDocument();
+    });
+
+    it('a feedback tap is sent for the current roll', async () => {
+      await generate(SCORED);
+      fireEvent.click(screen.getByTestId('feedback-up'));
+      expect(feedbackMock).toHaveBeenCalledWith('ROLL-1', { rating: 'up' });
+      expect(screen.getByTestId('feedback-up')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('a new roll starts with blank feedback', async () => {
+      await generate(SCORED);
+      fireEvent.click(screen.getByTestId('feedback-too_hard'));
+      expect(screen.getByTestId('feedback-too_hard')).toHaveAttribute('aria-pressed', 'true');
+
+      generateMock.mockResolvedValue({
+        ...SCORED,
+        meta: { ...SCORED.meta, generation_id: 'ROLL-2' },
+      });
+      fireEvent.click(screen.getByTestId('generate-btn'));
+      await waitFor(() => expect(generateMock).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(screen.getByTestId('feedback-too_hard')).toHaveAttribute('aria-pressed', 'false'),
+      );
+      fireEvent.click(screen.getByTestId('feedback-down'));
+      expect(feedbackMock).toHaveBeenLastCalledWith('ROLL-2', { rating: 'down' });
     });
   });
 });

@@ -166,6 +166,7 @@ describe('CreatePage — pre-loaded drafts', () => {
         { placement_id: 2001, role: 'foot_only' },
       ],
       seed_climb_uuid: 'SEED-1',
+      generation_id: 'ROLL-1',
     });
     saveMock.mockResolvedValue(SAVED);
     render(<CreatePage />);
@@ -180,6 +181,8 @@ describe('CreatePage — pre-loaded drafts', () => {
           name: 'Sneaky Gaston',
           angle: 45,
           seed_climb_uuid: 'SEED-1',
+          // The roll the draft came from travels with the save.
+          generation_id: 'ROLL-1',
         }),
       ),
     );

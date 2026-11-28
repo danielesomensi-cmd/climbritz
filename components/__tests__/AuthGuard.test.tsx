@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 const replaceMock = jest.fn();
@@ -12,7 +12,7 @@ jest.mock('@clerk/clerk-react', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
-import AuthGuard from '../AuthGuard';
+import AuthGuard, { CLERK_LOAD_FALLBACK_MS } from '../AuthGuard';
 import { consumeReturnTo } from '@/lib/auth/return-to';
 
 describe('AuthGuard (A019)', () => {
@@ -100,6 +100,73 @@ describe('AuthGuard (A019)', () => {
       );
       expect(screen.queryByTestId('open')).not.toBeInTheDocument();
       expect(replaceMock).not.toHaveBeenCalled();
+    });
+
+    describe('Clerk-load fallback (weak signal)', () => {
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
+
+      it('renders as a guest when Clerk has not hydrated after the fallback delay', () => {
+        mockUseAuth.mockReturnValue({ isLoaded: false, isSignedIn: undefined });
+        render(
+          <AuthGuard optional>
+            <div data-testid="open">hello</div>
+          </AuthGuard>,
+        );
+        act(() => {
+          jest.advanceTimersByTime(CLERK_LOAD_FALLBACK_MS - 1);
+        });
+        expect(screen.queryByTestId('open')).not.toBeInTheDocument();
+        act(() => {
+          jest.advanceTimersByTime(1);
+        });
+        expect(screen.getByTestId('open')).toBeInTheDocument();
+        expect(replaceMock).not.toHaveBeenCalled();
+      });
+
+      it('keeps the page up when Clerk hydrates after the fallback', () => {
+        mockUseAuth.mockReturnValue({ isLoaded: false, isSignedIn: undefined });
+        const { rerender } = render(
+          <AuthGuard optional>
+            <div data-testid="open">hello</div>
+          </AuthGuard>,
+        );
+        act(() => {
+          jest.advanceTimersByTime(CLERK_LOAD_FALLBACK_MS);
+        });
+        mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: true });
+        rerender(
+          <AuthGuard optional>
+            <div data-testid="open">hello</div>
+          </AuthGuard>,
+        );
+        expect(screen.getByTestId('open')).toBeInTheDocument();
+        expect(replaceMock).not.toHaveBeenCalled();
+      });
+
+      it('does not start the timer once Clerk is loaded', () => {
+        mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+        render(
+          <AuthGuard optional>
+            <div data-testid="open">hello</div>
+          </AuthGuard>,
+        );
+        expect(jest.getTimerCount()).toBe(0);
+      });
+
+      it('login-only pages keep waiting — no fallback, no redirect', () => {
+        mockUseAuth.mockReturnValue({ isLoaded: false, isSignedIn: undefined });
+        render(
+          <AuthGuard>
+            <div data-testid="protected">secret</div>
+          </AuthGuard>,
+        );
+        act(() => {
+          jest.advanceTimersByTime(CLERK_LOAD_FALLBACK_MS * 5);
+        });
+        expect(screen.queryByTestId('protected')).not.toBeInTheDocument();
+        expect(replaceMock).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -17,6 +17,8 @@ export interface CreateDraft {
   angle: number;
   holds: DraftHold[];
   seed_climb_uuid?: string | null;
+  /** The generator roll this draft started from (links the save to it). */
+  generation_id?: string | null;
   /** Edit mode: the problem has logs → light confirm before saving. */
   hasLogs?: boolean;
   timestamp: number;

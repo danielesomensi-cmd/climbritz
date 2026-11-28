@@ -24,7 +24,11 @@ from app.schemas.my_climbs import (
     ProposeNameRequest,
     ProposeNameResponse,
 )
-from app.services import my_climbs_service, problem_name_service
+from app.services import (
+    generation_log_service,
+    my_climbs_service,
+    problem_name_service,
+)
 from app.services.my_climbs_service import InvalidFramesError
 
 router = APIRouter()
@@ -61,7 +65,15 @@ def create_my_climb(
         )
     except InvalidFramesError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return MyClimbResponse.model_validate(row)
+    response = MyClimbResponse.model_validate(row)
+    # Best-effort: a failed link never fails the save.
+    generation_log_service.link_saved_climb(
+        db,
+        generation_id=body.generation_id,
+        climb_uuid=response.uuid,
+        user_id=current_user_id,
+    )
+    return response
 
 
 @router.get("", response_model=list[MyClimbResponse])
@@ -86,6 +98,13 @@ def get_my_climb(
     )
     if detail is None:
         raise HTTPException(status_code=404, detail="Problem not found")
+    generation = generation_log_service.get_for_saved_climb(db, climb_uuid=uuid)
+    if generation is not None:
+        detail["generation_id"] = generation.id
+        detail["feedback"] = {
+            "rating": generation.rating,
+            "perceived_difficulty": generation.perceived_difficulty,
+        }
     return MyClimbDetail(**detail)
 
 

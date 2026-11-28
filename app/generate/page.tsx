@@ -25,7 +25,8 @@ import {
 import { saveCreateDraft } from '../create/draft-storage';
 import { savePendingGeneration, takePendingGeneration } from './pending-storage';
 import SignInPrompt from '@/components/SignInPrompt';
-import { GRADES } from '@/app/lib/grades';
+import ProblemFeedback from '@/components/ProblemFeedback';
+import { GRADES, gradeLabelForDifficulty } from '@/app/lib/grades';
 import AuthGuard from '@/components/AuthGuard';
 import BottomNav from '@/components/BottomNav';
 import PageHeader from '@/components/ui/PageHeader';
@@ -145,6 +146,13 @@ function GeneratePageInner() {
 
   const gradeInvalid = gradeMin > gradeMax;
 
+  // GEN-2 — the grade model's estimate for this remix ("6b+/V4"), when the
+  // angle has enough data for one.
+  const estimatedGrade = gradeLabelForDifficulty(result?.meta.estimated_difficulty);
+  // The drift caveat only stays when the server could not vouch for the
+  // result: no estimate, or the reach / grade checks did not pass.
+  const showDriftCaveat = !estimatedGrade || result?.meta.checks_passed === false;
+
   const handleGenerate = async () => {
     if (gradeInvalid) return;
     setLoading(true);
@@ -240,6 +248,12 @@ function GeneratePageInner() {
         // A031 — persist the name the user is LOOKING at; when it hasn't
         // resolved yet, the server names it (v1 behavior).
         ...(displayName ? { name: displayName } : {}),
+        // Save the grade the user is looking at (the estimate for THIS
+        // remix); without one the server falls back to the seed's grade.
+        ...(estimatedGrade ? { grade: estimatedGrade } : {}),
+        ...(result.meta.generation_id
+          ? { generation_id: result.meta.generation_id }
+          : {}),
       });
       setSavedGen(genCount);
       setToast(`Saved as “${saved.name}”`);
@@ -261,13 +275,16 @@ function GeneratePageInner() {
     saveCreateDraft({
       mode: 'new',
       name: displayName ?? '',
-      grade: null, // server prefills from seed when absent; editor can set it
+      // Prefill the estimate for this remix; the editor can change it (and
+      // with none the server prefills from the seed).
+      grade: estimatedGrade,
       angle: result.meta.filters.angle,
       holds: result.holds.map((h) => ({
         placement_id: h.placement_id,
         role: h.role,
       })),
       seed_climb_uuid: result.meta.seed_uuid,
+      generation_id: result.meta.generation_id ?? null,
     });
     router.push('/create');
   };
@@ -452,6 +469,16 @@ function GeneratePageInner() {
                   className="mx-auto h-8 w-48 rounded bg-zinc-800 animate-pulse"
                 />
               ) : null}
+              {estimatedGrade && (
+                <p
+                  data-testid="estimated-grade"
+                  className="mt-1 text-sm font-semibold text-zinc-300"
+                  aria-label={`Estimated grade ${estimatedGrade}`}
+                  title="Estimated from the holds — not a consensus grade"
+                >
+                  ≈ {estimatedGrade}
+                </p>
+              )}
             </div>
 
             {/* A030/A031 — Save as is keeps the one-tap loop; Edit opens
@@ -487,6 +514,15 @@ function GeneratePageInner() {
               />
             )}
 
+            {/* Feedback on this roll — anonymous, so guests rate too. Keyed
+                by the roll so every new generation starts blank. */}
+            {result.meta.generation_id && (
+              <ProblemFeedback
+                key={result.meta.generation_id}
+                generationId={result.meta.generation_id}
+              />
+            )}
+
             {/* BLE — light up the generated problem. genCount drives the
                 auto-send on re-roll when the board is connected. */}
             <ClimbBleControls
@@ -515,9 +551,10 @@ function GeneratePageInner() {
               ))}
             </div>
 
-            <p className="text-xs text-zinc-500 text-center">
-              Freshly remixed from real climbs. Difficulty may drift from the
-              grade you picked — this is an early generator.
+            <p data-testid="generate-note" className="text-xs text-zinc-500 text-center">
+              {showDriftCaveat
+                ? 'Freshly remixed from real climbs. This one may feel harder or easier than the grade you picked.'
+                : 'Freshly remixed from real climbs. The grade is an estimate — tell us how it feels.'}
             </p>
           </div>
         )}
