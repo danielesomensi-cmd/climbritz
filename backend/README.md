@@ -32,7 +32,7 @@ Auth is handled by Clerk (hosted /sign-in and /sign-up pages). Backend verifies 
 - `GET /api/climbs/search?q={name}&angle={angle}&moves={bucket}&benchmark={bool}&nomatch={bool}&limit={n}` — Search climbs by name + filters (`benchmark=true` → benchmark climbs at the selected angle, A022; `nomatch=true` → climbs with the setter's "no matching" rule, A029)
 - `GET /api/climbs/{climb_uuid}?angle={angle}` — Full climb detail with holds
 - `GET /api/climbs/stats` — Database stats
-- `POST /api/climbs/generate` — A026: remix a fresh problem from the matching pool (angle / grade range / moves; `grip_types` reserved, ignored in v1). Ephemeral. 422 when the pool is too small. JWT-gated.
+- `POST /api/climbs/generate` — remix a fresh problem from the matching pool (angle / grade range / moves; `grip_types` reserved, ignored). Swaps are weighted by real hold usage and every candidate is scored for reach and grade drift (corpus-learned grade model) before it is returned; `meta` carries `estimated_difficulty`, `grade_drift`, `checks_passed`. Ephemeral. 422 when the pool is too small. Public (no account needed).
 
 ### My Problems (A030 — saved AI-generated climbs)
 - `POST /api/my-climbs` — Save a generated problem (validates BoardLib frames encoding incl. 1–2 start / 1–2 finish / ≥3 holds; optional `name`/`grade` overrides (A031); otherwise grade from seed + AI name with local fallback). JWT-gated, owner-scoped.
