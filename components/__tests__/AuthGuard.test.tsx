@@ -13,11 +13,14 @@ jest.mock('@clerk/clerk-react', () => ({
 }));
 
 import AuthGuard from '../AuthGuard';
+import { consumeReturnTo } from '@/lib/auth/return-to';
 
 describe('AuthGuard (A019)', () => {
   beforeEach(() => {
     replaceMock.mockClear();
     mockUseAuth.mockReset();
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
   });
 
   it('renders a spinner while Clerk is loading', () => {
@@ -43,6 +46,61 @@ describe('AuthGuard (A019)', () => {
       expect(replaceMock).toHaveBeenCalledWith('/sign-in');
     });
     expect(screen.queryByTestId('protected')).not.toBeInTheDocument();
+  });
+
+  it('remembers the gated screen so sign-in can return to it', async () => {
+    window.history.replaceState({}, '', '/history?range=30d');
+    mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    render(
+      <AuthGuard>
+        <div />
+      </AuthGuard>,
+    );
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/sign-in'));
+    expect(consumeReturnTo()).toBe('/history?range=30d');
+  });
+
+  it('does not remember the screen when the user signs out while on it', async () => {
+    window.history.replaceState({}, '', '/settings');
+    mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: true });
+    const { rerender } = render(
+      <AuthGuard>
+        <div />
+      </AuthGuard>,
+    );
+    mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    rerender(
+      <AuthGuard>
+        <div />
+      </AuthGuard>,
+    );
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/sign-in'));
+    expect(consumeReturnTo()).toBeNull();
+  });
+
+  describe('optional (guest mode)', () => {
+    it('renders children for a signed-out visitor, with no redirect', () => {
+      mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+      render(
+        <AuthGuard optional>
+          <div data-testid="open">hello</div>
+        </AuthGuard>,
+      );
+      expect(screen.getByTestId('open')).toBeInTheDocument();
+      expect(replaceMock).not.toHaveBeenCalled();
+      expect(consumeReturnTo()).toBeNull();
+    });
+
+    it('still waits for Clerk to hydrate, so a signed-in user’s first calls carry the JWT', () => {
+      mockUseAuth.mockReturnValue({ isLoaded: false, isSignedIn: undefined });
+      render(
+        <AuthGuard optional>
+          <div data-testid="open">hello</div>
+        </AuthGuard>,
+      );
+      expect(screen.queryByTestId('open')).not.toBeInTheDocument();
+      expect(replaceMock).not.toHaveBeenCalled();
+    });
   });
 
   it('renders children when signed in', () => {

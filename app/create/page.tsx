@@ -13,6 +13,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@clerk/clerk-react';
 import {
   patchMyClimb,
   saveMyClimb,
@@ -21,6 +22,7 @@ import {
 import { GRADES } from '@/app/lib/grades';
 import { ANGLES } from '@/app/lib/angles';
 import AuthGuard from '@/components/AuthGuard';
+import SignInPrompt from '@/components/SignInPrompt';
 import BottomNav from '@/components/BottomNav';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
@@ -33,6 +35,7 @@ import { climbToLedCommands } from '../discover/detail/climb-to-leds';
 import placementsData from '@/app/data/placements_12x12.json';
 import {
   clearCreateDraft,
+  saveCreateDraft,
   loadCreateDraft,
   type CreateDraft,
   type DraftHold,
@@ -79,7 +82,7 @@ const BLANK_DRAFT: CreateDraft = {
 
 export default function CreatePage() {
   return (
-    <AuthGuard>
+    <AuthGuard optional>
       <CreatePageInner />
     </AuthGuard>
   );
@@ -87,6 +90,9 @@ export default function CreatePage() {
 
 function CreatePageInner() {
   const router = useRouter();
+  // Guest mode: the editor is usable signed-out; only Save needs an account.
+  const { isSignedIn } = useAuth();
+  const [signInPrompt, setSignInPrompt] = useState(false);
   // Read the hand-off draft ONCE on mount; missing/stale → blank board.
   const [draft] = useState<CreateDraft>(() => loadCreateDraft() ?? BLANK_DRAFT);
 
@@ -156,6 +162,23 @@ function CreatePageInner() {
 
   const handleSave = async () => {
     if (!validation.valid || saving) return;
+    if (!isSignedIn) {
+      // Write the editor's CURRENT state back to the hand-off draft so it is
+      // still here after the trip to /sign-in, then ask — never a silent
+      // failure, never a redirect mid-edit.
+      saveCreateDraft({
+        mode: draft.mode,
+        uuid: draft.uuid,
+        name,
+        grade: grade || null,
+        angle,
+        holds,
+        seed_climb_uuid: draft.seed_climb_uuid,
+        hasLogs: draft.hasLogs,
+      });
+      setSignInPrompt(true);
+      return;
+    }
     if (isEdit && draft.hasLogs) {
       if (!window.confirm('Holds will change; your existing logs stay attached. Save?')) {
         return;
@@ -319,6 +342,14 @@ function CreatePageInner() {
           <p data-testid="editor-save-error" className="text-sm text-red-400 text-center">
             {saveError}
           </p>
+        )}
+
+        {signInPrompt && !isSignedIn && (
+          <SignInPrompt
+            testid="editor-sign-in"
+            message="Sign in to save this problem to My Problems. Your holds are kept."
+            onDismiss={() => setSignInPrompt(false)}
+          />
         )}
 
         {/* Actions */}

@@ -9,6 +9,8 @@
 // Mobile builds always hit Railway — the device has no localhost:8001.
 // NEXT_PUBLIC_API_URL only affects web/dev builds; in mobile builds it's
 // ignored so a developer-local `.env.local` can't leak into the APK.
+import { currentAppPath, saveReturnTo } from '@/lib/auth/return-to';
+
 export const API_BASE =
   process.env.NEXT_PUBLIC_MOBILE === 'true'
     ? 'https://web-production-cea9.up.railway.app'
@@ -92,6 +94,10 @@ async function apiFetch<T>(
     const clerkUser = window.Clerk?.user;
     const trulySignedOut = clerkUser === null;
     if (trulySignedOut) {
+      // Guest mode: public pages never call login-only endpoints signed-out,
+      // so reaching this means a session expired mid-use. Remember the screen
+      // so sign-in lands back on it.
+      saveReturnTo(currentAppPath());
       window.location.href = '/sign-in';
       throw new ApiError(401, 'Session expired. Please sign in again.');
     }

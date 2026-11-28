@@ -9,7 +9,6 @@ import BoardMap, {
   BOARD_Y_MAX,
   getHoldImageUrl,
 } from '@/components/BoardMap';
-import AuthGuard from '@/components/AuthGuard';
 import placementsData from '@/app/data/placements_12x12.json';
 
 const placements = placementsData as Placement[];
@@ -132,9 +131,6 @@ function BoardMapContent() {
 }
 
 export default function BoardMapPage() {
-  return (
-    <AuthGuard>
-      <BoardMapContent />
-    </AuthGuard>
-  );
+  // Guest mode: public reference page — static placements + public hold images.
+  return <BoardMapContent />;
 }

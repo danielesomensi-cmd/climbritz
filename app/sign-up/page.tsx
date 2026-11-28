@@ -1,5 +1,6 @@
 'use client';
 
+import Link from "next/link";
 import { SignUp } from "@clerk/clerk-react";
 import AuthShell, { clerkAppearance } from "@/components/AuthShell";
 
@@ -17,6 +18,15 @@ export default function SignUpPage() {
         Password: at least 8 characters. Very common passwords (like
         &quot;password123&quot;) are rejected — pick one you don&apos;t use elsewhere.
         We&apos;ll email you a 6-digit code to confirm.
+      </p>
+      <p className="mt-4 text-sm text-center">
+        <Link
+          href="/"
+          data-testid="continue-as-guest"
+          className="inline-block py-2 text-zinc-400 underline underline-offset-4 hover:text-zinc-200"
+        >
+          Continue without an account
+        </Link>
       </p>
     </AuthShell>
   );

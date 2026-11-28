@@ -5,6 +5,7 @@ const pushMock = jest.fn();
 const replaceMock = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock }),
+  usePathname: () => '/',
 }));
 
 const providerProps = jest.fn();
@@ -14,6 +15,8 @@ jest.mock('@clerk/clerk-react', () => ({
     return <div>{children}</div>;
   },
   useUser: () => ({ isSignedIn: false, user: null }),
+  // Guest mode: the provider also mounts <ReturnToRedirect />.
+  useAuth: () => ({ isLoaded: true, isSignedIn: false }),
 }));
 
 import ClerkSpaProvider, { toAppPath } from '../ClerkSpaProvider';

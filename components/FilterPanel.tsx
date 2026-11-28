@@ -38,6 +38,8 @@ interface FilterPanelProps {
   value: Filters;
   onChange: (next: Filters) => void;
   expanded: boolean;
+  /** Guest mode — hide filters that need an account (My Problems). */
+  showPersonal?: boolean;
 }
 
 const ASCENT_PRESETS: Array<{ label: string; value: number | undefined }> = [
@@ -96,7 +98,12 @@ export function countActiveFilters(value: Filters): number {
   );
 }
 
-export default function FilterPanel({ value, onChange, expanded }: FilterPanelProps) {
+export default function FilterPanel({
+  value,
+  onChange,
+  expanded,
+  showPersonal = true,
+}: FilterPanelProps) {
   const activeCount = countActiveFilters(value);
 
   const reset = () => onChange({ ...CLEARED_FILTERS });
@@ -140,6 +147,7 @@ export default function FilterPanel({ value, onChange, expanded }: FilterPanelPr
 
       {/* My Problems (A030) — off (default) = BoardLib + mine prepended
           with the MY badge; on = only the user's saved problems. */}
+      {showPersonal && (
       <div>
         <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">
           My Problems
@@ -152,6 +160,7 @@ export default function FilterPanel({ value, onChange, expanded }: FilterPanelPr
           My problems only
         </Chip>
       </div>
+      )}
 
       {/* Grade range */}
       <div>

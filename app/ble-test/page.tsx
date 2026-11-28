@@ -6,7 +6,6 @@ import { PRESETS } from './presets';
 import { BoardPreview } from './board-preview';
 import { DiagnosticsPanel } from './diagnostics-panel';
 import BottomNav from '@/components/BottomNav';
-import AuthGuard from '@/components/AuthGuard';
 import BleProtocolToggle from '@/components/BleProtocolToggle';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -256,9 +255,7 @@ function BleTestContent() {
 }
 
 export default function BleTestPage() {
-  return (
-    <AuthGuard>
-      <BleTestContent />
-    </AuthGuard>
-  );
+  // Guest mode: no account needed — the LED demo never touches user data, so
+  // there is no auth gate at all (it also works when Clerk can't load).
+  return <BleTestContent />;
 }

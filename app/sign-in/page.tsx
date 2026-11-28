@@ -58,6 +58,17 @@ export default function SignInPage() {
           initialValues={lastEmail ? { emailAddress: lastEmail } : undefined}
         />
       )}
+      {/* Guest mode: the app works signed-out, and a native WebView has no
+          back button — always offer the way out. */}
+      <p className="mt-4 text-sm text-center">
+        <Link
+          href="/"
+          data-testid="continue-as-guest"
+          className="inline-block py-2 text-zinc-400 underline underline-offset-4 hover:text-zinc-200"
+        >
+          Continue without an account
+        </Link>
+      </p>
     </AuthShell>
   );
 }

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useAuth } from '@clerk/clerk-react';
 import {
   getClimbDetail,
   getUserClimb,
@@ -41,7 +42,7 @@ function formatAscents(count: number): string {
 
 export default function ClimbDetailPage() {
   return (
-    <AuthGuard>
+    <AuthGuard optional>
       <Suspense fallback={<div className="min-h-dvh bg-zinc-950" />}>
         <ClimbDetailPageInner />
       </Suspense>
@@ -51,6 +52,7 @@ export default function ClimbDetailPage() {
 
 function ClimbDetailPageInner() {
   const router = useRouter();
+  const { isSignedIn } = useAuth();
   const searchParams = useSearchParams();
   const uuid = searchParams?.get('id') ?? '';
   const angleParam = searchParams?.get('angle');
@@ -110,7 +112,9 @@ function ClimbDetailPageInner() {
   // the angle that the page is currently viewing; if no angle param,
   // wait for the climb to load so we can use its primary stats[0].angle.
   useEffect(() => {
-    if (!uuid || !climb) {
+    // Guest mode: /api/user-climbs is login-only — a signed-out call 401s and
+    // apiFetch would bounce the visitor to /sign-in. Skip it entirely.
+    if (!uuid || !climb || !isSignedIn) {
       setUserClimb(null);
       return;
     }
@@ -130,7 +134,7 @@ function ClimbDetailPageInner() {
     return () => {
       cancelled = true;
     };
-  }, [uuid, angle, climb]);
+  }, [uuid, angle, climb, isSignedIn]);
 
   const stats = climb?.stats[0];
   const roleCounts = climb
@@ -222,6 +226,7 @@ function ClimbDetailPageInner() {
                 angle={angle ?? climb.stats[0].angle}
                 detail={userClimb}
                 onMutated={setUserClimb}
+                signedIn={!!isSignedIn}
               />
             </div>
 

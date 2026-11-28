@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-// A019.16: BleTestPage is AuthGuard-wrapped — mock signed-in.
+// BleTestPage has no AuthGuard (guest mode) — the signed-in mock is harmless.
 jest.mock('@clerk/clerk-react', () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: true }),
 }));

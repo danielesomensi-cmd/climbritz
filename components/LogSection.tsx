@@ -15,6 +15,7 @@ import {
 } from '@/app/lib/api';
 import { haptic } from '@/lib/feedback/haptics';
 import Toast from '@/components/ui/Toast';
+import SignInPrompt from '@/components/SignInPrompt';
 
 interface LogSectionProps {
   climbUuid: string;
@@ -26,6 +27,10 @@ interface LogSectionProps {
    *  Returns the fresh detail so the LogSection can update local UI
    *  without waiting for a round-trip to render the new state. */
   onMutated: (next: UserClimbDetail) => void;
+  /** Guest mode — `false` when the viewer has no account: every button then
+   *  shows the inline sign-in prompt instead of calling the (login-only) API.
+   *  Defaults to `true` (pages behind AuthGuard don't need to pass it). */
+  signedIn?: boolean;
 }
 
 interface ResultButton {
@@ -80,7 +85,9 @@ export default function LogSection({
   angle,
   detail,
   onMutated,
+  signedIn = true,
 }: LogSectionProps) {
+  const [signInPrompt, setSignInPrompt] = useState(false);
   const [pending, setPending] = useState<LogResultType | 'project' | 'undo' | null>(null);
   const [undo, setUndo] = useState<UndoRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -198,6 +205,10 @@ export default function LogSection({
   );
 
   const handleResultButton = (result: LogResultType) => {
+    if (!signedIn) {
+      setSignInPrompt(true);
+      return;
+    }
     // Confirmation modal only fires when the user is *completing* a
     // project (send/flash). Attempts on a project don't prompt — you're
     // still working it.
@@ -209,6 +220,10 @@ export default function LogSection({
   };
 
   const handleProjectToggle = async () => {
+    if (!signedIn) {
+      setSignInPrompt(true);
+      return;
+    }
     setPending('project');
     setError(null);
     try {
@@ -360,6 +375,14 @@ export default function LogSection({
         </button>
 
       </div>
+
+      {signInPrompt && !signedIn && (
+        <SignInPrompt
+          testid="log-sign-in"
+          message="Sign in to log this climb and track your projects."
+          onDismiss={() => setSignInPrompt(false)}
+        />
+      )}
 
       {error && (
         <div

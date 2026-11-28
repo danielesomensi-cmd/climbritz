@@ -35,6 +35,7 @@ import { haptic } from '@/lib/feedback/haptics';
 import { allowSleep, keepAwake } from '@/lib/feedback/keep-awake';
 import { isSoundEnabled, playCue, setSoundEnabled, unlockAudio } from '@/lib/feedback/sound';
 import { ApiError, saveMyClimb } from '@/app/lib/api';
+import { useGoToSignIn } from '@/components/SignInPrompt';
 import { ANGLES, DEFAULT_ANGLE } from '@/app/lib/angles';
 import placementsData from '@/app/data/placements_12x12.json';
 import { saveCreateDraft } from '../create/draft-storage';
@@ -359,6 +360,9 @@ function ActionBar({ children }: { children: React.ReactNode }) {
 export default function PlayPage() {
   const router = useRouter();
   const { isSignedIn } = useAuth();
+  // Guest mode: remembers /play so sign-in lands back on the finished game
+  // (it resumes from localStorage) with Save one tap away.
+  const goToSignIn = useGoToSignIn();
   const { status, sendLEDs, sendAllOffLEDs } = useBle();
   const isConnected = status === 'connected' || status === 'sending';
 
@@ -1168,7 +1172,7 @@ export default function PlayPage() {
                 variant="secondary"
                 className="w-full"
                 data-testid="play-sign-in"
-                onClick={() => router.push('/sign-in')}
+                onClick={() => goToSignIn()}
               >
                 Sign in to save
               </Button>

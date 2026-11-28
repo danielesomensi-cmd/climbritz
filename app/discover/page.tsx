@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useAuth } from '@clerk/clerk-react';
 import {
   searchClimbs,
   API_BASE,
@@ -19,6 +20,7 @@ import FilterPanel, {
 } from '@/components/FilterPanel';
 import BottomNav from '@/components/BottomNav';
 import AuthGuard from '@/components/AuthGuard';
+import { useGoToSignIn } from '@/components/SignInPrompt';
 import PageHeader from '@/components/ui/PageHeader';
 import Chip from '@/components/ui/Chip';
 import LoadingState from '@/components/ui/LoadingState';
@@ -157,7 +159,7 @@ function resolveInitialState(
 
 export default function DiscoverPage() {
   return (
-    <AuthGuard>
+    <AuthGuard optional>
       <Suspense fallback={<div className="min-h-screen bg-zinc-950" />}>
         <DiscoverPageInner />
       </Suspense>
@@ -167,6 +169,10 @@ export default function DiscoverPage() {
 
 function DiscoverPageInner() {
   const router = useRouter();
+  // Guest mode: search works signed-out. The personal filters (Done / Project
+  // / My problems) need a user id, so they are hidden and never sent.
+  const { isSignedIn } = useAuth();
+  const goToSignIn = useGoToSignIn();
   const searchParams = useSearchParams();
 
   const [initialState] = useState(() =>
@@ -184,7 +190,11 @@ function DiscoverPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
 
-  const activeFilterCount = countActiveFilters(filters);
+  const activeFilterCount = countActiveFilters(
+    isSignedIn
+      ? filters
+      : { ...filters, myProblems: false, doneFilter: 'all', projectFilter: 'all' },
+  );
 
   // Sync URL params (shareable filter state).
   useEffect(() => {
@@ -237,10 +247,10 @@ function DiscoverPageInner() {
         moves: filters.moves,
         benchmark: filters.benchmark,
         nomatch: filters.nomatch,
-        my_problems: filters.myProblems ? 'only' : undefined,
+        my_problems: isSignedIn && filters.myProblems ? 'only' : undefined,
         sort: filters.sort,
-        done_filter: filters.doneFilter,
-        project_filter: filters.projectFilter,
+        done_filter: isSignedIn ? filters.doneFilter : undefined,
+        project_filter: isSignedIn ? filters.projectFilter : undefined,
       });
       setResults(res.climbs);
       setTotalCount(res.total_count);
@@ -252,7 +262,7 @@ function DiscoverPageInner() {
     } finally {
       setLoading(false);
     }
-  }, [query, angle, filters]);
+  }, [query, angle, filters, isSignedIn]);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -329,22 +339,33 @@ function DiscoverPageInner() {
           {/* A021.4 — tri-state chip filters above the Filters button.
               Each row is "label : [All] [Only] [Exclude]". Active
               non-All values contribute to the Filters badge count. */}
-          <div data-testid="chip-filters" className="space-y-2">
-            <ChipRow
-              label="Done"
-              testidPrefix="chip-done"
-              value={filters.doneFilter ?? 'all'}
-              onChange={(v) => setFilters({ ...filters, doneFilter: v as DoneFilter })}
-            />
-            <ChipRow
-              label="Project"
-              testidPrefix="chip-project"
-              value={filters.projectFilter ?? 'all'}
-              onChange={(v) =>
-                setFilters({ ...filters, projectFilter: v as ProjectFilter })
-              }
-            />
-          </div>
+          {isSignedIn ? (
+            <div data-testid="chip-filters" className="space-y-2">
+              <ChipRow
+                label="Done"
+                testidPrefix="chip-done"
+                value={filters.doneFilter ?? 'all'}
+                onChange={(v) => setFilters({ ...filters, doneFilter: v as DoneFilter })}
+              />
+              <ChipRow
+                label="Project"
+                testidPrefix="chip-project"
+                value={filters.projectFilter ?? 'all'}
+                onChange={(v) =>
+                  setFilters({ ...filters, projectFilter: v as ProjectFilter })
+                }
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="discover-sign-in-hint"
+              onClick={() => goToSignIn()}
+              className="w-full min-h-[44px] rounded-lg px-2 text-left text-sm text-zinc-400 touch-manipulation hover:text-orange-400"
+            >
+              <span className="font-semibold text-orange-400">Sign in</span> to log sends and filter by done / project
+            </button>
+          )}
 
           {/* Prominent Filters button (B017 follow-up) */}
           <button
@@ -408,7 +429,12 @@ function DiscoverPageInner() {
         {/* empty:hidden — the collapsed panel renders nothing; without it the
             empty wrapper still took a space-y-4 gap above the results. */}
         <div id="discover-filter-panel" className="empty:hidden">
-          <FilterPanel value={filters} onChange={setFilters} expanded={isFilterPanelOpen} />
+          <FilterPanel
+            value={filters}
+            onChange={setFilters}
+            expanded={isFilterPanelOpen}
+            showPersonal={!!isSignedIn}
+          />
         </div>
 
         {/* Results */}

@@ -4,11 +4,15 @@
 // (angle / grade range / moves), generate a remixed problem from the
 // matching pool, render it on the board, and light it up over BLE. Ephemeral
 // — nothing is saved; "Generate again" re-rolls. Capacitor-safe: query-param
-// route (no dynamic segments), static data imported, AuthGuard-wrapped.
+// route (no dynamic segments), static data imported.
+// Guest mode: usable signed-out (generate + light up); only Save needs an
+// account — a signed-out Save shows the inline sign-in prompt and the current
+// generation is kept across the trip to /sign-in (pending-storage.ts).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@clerk/clerk-react';
 import {
   generateProblem,
   proposeName,
@@ -19,6 +23,8 @@ import {
   type MovesFilter,
 } from '@/app/lib/api';
 import { saveCreateDraft } from '../create/draft-storage';
+import { savePendingGeneration, takePendingGeneration } from './pending-storage';
+import SignInPrompt from '@/components/SignInPrompt';
 import { GRADES } from '@/app/lib/grades';
 import AuthGuard from '@/components/AuthGuard';
 import BottomNav from '@/components/BottomNav';
@@ -71,7 +77,7 @@ function localFallbackName(): string {
 
 export default function GeneratePage() {
   return (
-    <AuthGuard>
+    <AuthGuard optional>
       <GeneratePageInner />
     </AuthGuard>
   );
@@ -79,6 +85,7 @@ export default function GeneratePage() {
 
 function GeneratePageInner() {
   const router = useRouter();
+  const { isSignedIn } = useAuth();
   const [angle, setAngle] = useState(DEFAULT_ANGLE);
   const [gradeMin, setGradeMin] = useState(DEFAULT_GRADE_MIN);
   const [gradeMax, setGradeMax] = useState(DEFAULT_GRADE_MAX);
@@ -116,6 +123,26 @@ function GeneratePageInner() {
     [],
   );
 
+  // Guest mode — a signed-out Save shows this prompt instead of calling the
+  // (login-only) API.
+  const [signInPrompt, setSignInPrompt] = useState(false);
+
+  // Guest mode — back from /sign-in: restore the generation the user wanted
+  // to save, so "Save as is" is one tap away again.
+  useEffect(() => {
+    const pending = takePendingGeneration();
+    if (!pending) return;
+    setResult(pending.result);
+    setFiltersOpen(false);
+    setAngle(pending.result.meta.filters.angle);
+    const gen = genRef.current + 1;
+    genRef.current = gen;
+    setGenCount(gen);
+    setSavedGen(null);
+    setDisplayName(pending.name ?? localFallbackName());
+    setNameLoading(false);
+  }, []);
+
   const gradeInvalid = gradeMin > gradeMax;
 
   const handleGenerate = async () => {
@@ -135,8 +162,16 @@ function GeneratePageInner() {
       genRef.current = gen;
       setGenCount(gen);
       setSavedGen(null); // fresh generation → saveable again
+      setSignInPrompt(false);
 
       // A031 — fire the name request in parallel (board already rendered).
+      // Guest mode: /propose-name is login-only (a 401 would bounce the user
+      // to /sign-in), so signed-out generations get a local name.
+      if (!isSignedIn) {
+        setDisplayName(localFallbackName());
+        setNameLoading(false);
+        return;
+      }
       setDisplayName(null);
       setNameLoading(true);
       const midDifficulty = Math.round((gradeMin + gradeMax) / 2);
@@ -188,6 +223,11 @@ function GeneratePageInner() {
   // is the exact BoardLib encoding rebuilt from the generated holds.
   const handleSave = async () => {
     if (!result || saving || savedGen === genCount) return;
+    if (!isSignedIn) {
+      savePendingGeneration(result, displayName);
+      setSignInPrompt(true);
+      return;
+    }
     setSaving(true);
     try {
       const frames = result.holds
@@ -438,6 +478,14 @@ function GeneratePageInner() {
                 Edit
               </Button>
             </div>
+
+            {signInPrompt && !isSignedIn && (
+              <SignInPrompt
+                testid="generate-sign-in"
+                message="Sign in to save this problem to My Problems. It will still be here when you come back."
+                onDismiss={() => setSignInPrompt(false)}
+              />
+            )}
 
             {/* BLE — light up the generated problem. genCount drives the
                 auto-send on re-roll when the board is connected. */}

@@ -611,21 +611,39 @@ describe('DiscoverPage', () => {
   });
 
   describe('auth gating (A019.16)', () => {
-    it('redirects to /sign-in when isSignedIn=false (no API call, no results)', async () => {
+    it('guest mode: a signed-out visitor searches without any redirect', async () => {
       mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+      searchClimbsMock.mockResolvedValue(envelope([], 0));
 
       render(<DiscoverPage />);
 
-      await waitFor(() => {
-        expect(replaceMock).toHaveBeenCalledWith('/sign-in');
-      });
-      // Discovery contents should never render — search header and results
-      // both live behind the AuthGuard, so neither should appear and no
-      // backend search should fire.
       expect(
-        screen.queryByRole('heading', { level: 1, name: 'Discover' }),
-      ).not.toBeInTheDocument();
-      expect(searchClimbsMock).not.toHaveBeenCalled();
+        screen.getByRole('heading', { level: 1, name: 'Discover' }),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(searchClimbsMock).toHaveBeenCalled());
+      expect(replaceMock).not.toHaveBeenCalledWith('/sign-in');
+    });
+
+    it('guest mode: personal filters are hidden and never sent', async () => {
+      mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+      searchClimbsMock.mockResolvedValue(envelope([], 0));
+      // A stale URL / stored state from a signed-in session must not leak.
+      searchParamsString = 'angle=40&done_filter=only&project_filter=only&my_problems=only';
+
+      render(<DiscoverPage />);
+
+      await waitFor(() => expect(searchClimbsMock).toHaveBeenCalled());
+      const params = searchClimbsMock.mock.calls[0][0];
+      expect(params.done_filter).toBeUndefined();
+      expect(params.project_filter).toBeUndefined();
+      expect(params.my_problems).toBeUndefined();
+      expect(screen.queryByTestId('chip-filters')).not.toBeInTheDocument();
+      expect(screen.getByTestId('discover-sign-in-hint')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('filter-toggle'));
+      expect(screen.getByTestId('filter-panel')).toBeInTheDocument();
+      expect(screen.queryByTestId('filter-my-problems')).not.toBeInTheDocument();
+      searchParamsString = '';
     });
 
     it('shows the spinner while Clerk is still loading (no redirect, no API call)', () => {

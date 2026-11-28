@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-// A019.16: Home is now AuthGuard-wrapped. Mock useAuth as signed-in so the
+// Home is open to guests (AuthGuard optional). Mock useAuth as signed-in so the
 // gate renders children straight through. The dedicated AuthGuard tests in
 // components/__tests__/AuthGuard.test.tsx cover the redirect path.
 jest.mock('@clerk/clerk-react', () => ({

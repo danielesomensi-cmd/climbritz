@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { UserButton } from '@clerk/clerk-react';
+import { UserButton, useAuth } from '@clerk/clerk-react';
 import AuthGuard from '@/components/AuthGuard';
+import { saveReturnTo } from '@/lib/auth/return-to';
 
 interface Tile {
   href: string;
@@ -180,6 +181,11 @@ function renderTile(tile: Tile, mailtoHref: string, fullWidth: boolean) {
 }
 
 function HomeContent() {
+  // Guest mode: home is open to everyone. Signed-out visitors get a Sign in /
+  // Create account entry where the avatar sits; tiles that are nothing but
+  // personal data (History, Classify, Video Analysis) stay behind their own
+  // AuthGuard, which remembers the tile and returns there after sign-in.
+  const { isSignedIn } = useAuth();
   // A027 — default to the web/no-version mailto; upgrade to a version-stamped
   // one on native once @capacitor/app resolves. Dynamic import keeps Capacitor
   // off the module graph for web/jest (web stays on the fallback href).
@@ -219,22 +225,47 @@ function HomeContent() {
       style={{ paddingTop: 'calc(var(--safe-top) + 3.75rem)' }}
     >
       {/* B032 — account / sign-out entry point. Clerk's hosted menu owns
-          profile management + sign-out (afterSignOutUrl → /sign-in), purely
+          profile management + sign-out (afterSignOutUrl → /, home as a guest), purely
           client-side. Anchored top-right (safe-area aware). */}
       {/* A-STORE-PROD-001 Phase 2 — the gear sits NEXT TO the avatar, not
           inside its menu: App Review needs to reach account deletion in one
           tap from the main screen, and a link inside a popover is the kind of
           thing a reviewer reports as missing. */}
       <div className="absolute right-4 top-[calc(var(--safe-top)_+_0.75rem)] z-10 flex items-center gap-3">
-        <Link
-          href="/settings"
-          aria-label="Settings"
-          data-testid="home-settings-link"
-          className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full text-xl text-zinc-400 hover:bg-orange-500/10 hover:text-orange-400 transition-colors"
-        >
-          <span aria-hidden>⚙️</span>
-        </Link>
-        <UserButton afterSignOutUrl="/sign-in" />
+        {isSignedIn ? (
+          <>
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              data-testid="home-settings-link"
+              className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full text-xl text-zinc-400 hover:bg-orange-500/10 hover:text-orange-400 transition-colors"
+            >
+              <span aria-hidden>⚙️</span>
+            </Link>
+            <UserButton afterSignOutUrl="/" />
+          </>
+        ) : (
+          <>
+            {/* saveReturnTo('/') clears any stale target: signing in from
+                home lands on home. */}
+            <Link
+              href="/sign-up"
+              data-testid="home-sign-up-link"
+              onClick={() => saveReturnTo('/')}
+              className="flex min-h-11 touch-manipulation items-center px-2 text-sm font-medium text-zinc-400 hover:text-orange-400 transition-colors"
+            >
+              Create account
+            </Link>
+            <Link
+              href="/sign-in"
+              data-testid="home-sign-in-link"
+              onClick={() => saveReturnTo('/')}
+              className="flex min-h-11 touch-manipulation items-center rounded-full border border-orange-500/50 px-4 text-sm font-semibold text-orange-400 hover:bg-orange-500/10 transition-colors"
+            >
+              Sign in
+            </Link>
+          </>
+        )}
       </div>
 
       {/* Wordmark */}
@@ -271,7 +302,7 @@ function HomeContent() {
 
 export default function Home() {
   return (
-    <AuthGuard>
+    <AuthGuard optional>
       <HomeContent />
     </AuthGuard>
   );
