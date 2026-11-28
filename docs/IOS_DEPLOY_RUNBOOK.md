@@ -60,6 +60,29 @@ in `ios/App/App/Info.plist` — no manual "Missing Compliance" click expected (t
 
 ---
 
+## 📱 Smoke-test on the real iPhone before uploading
+
+The simulator can run an older iOS than testers' phones (2026-11-28: simulator
+iOS 26.4, phone iOS 27.0.1 — builds 33/34 opened in the simulator and crashed
+on launch on the phone). With the iPhone paired:
+
+```bash
+cd ios/App
+xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+  -destination "id=<device UDID>" -derivedDataPath /tmp/dd-dev -allowProvisioningUpdates build
+xcrun devicectl device install app --device <UDID> /tmp/dd-dev/Build/Products/Debug-iphoneos/App.app
+xcrun devicectl device process launch --device <UDID> app.climbritz
+xcrun devicectl device info processes --device <UDID> | grep "/App.app/App"      # still alive?
+xcrun devicectl device info files --device <UDID> --domain-type systemCrashLogs | grep "App-"   # new .ips?
+```
+
+`xcrun devicectl list devices` gives the UDID. A crash report is copied with
+`devicectl device copy from --domain-type systemCrashLogs --source <name>.ips`.
+This replaces the TestFlight install with a development build; update from
+TestFlight afterwards.
+
+---
+
 ## 🔧 Common failures and fixes
 
 | Symptom | Root cause | Fix |
