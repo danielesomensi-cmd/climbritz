@@ -127,3 +127,34 @@ class TestCredentialsBlock:
         # The BLE caveat must be pre-empted in the notes, not discovered by
         # the reviewer as a broken feature (Guideline 2.1).
         assert "Kilter Board" in out
+
+
+class TestProductionSessionLimit:
+    """Clerk production instances reject POST /sessions: the accounts must
+    still be created and the credentials block printed."""
+
+    def test_accounts_are_created_even_when_no_session_token_can_be_minted(
+        self, monkeypatch, capsys
+    ):
+        monkeypatch.setenv("CLERK_SECRET_KEY", "sk_live_abcdefghijklmnop")
+        monkeypatch.setenv("API_BASE", "https://example.test")
+        created = []
+        monkeypatch.setattr(seeder, "find_clerk_user", lambda secret, email: None)
+        monkeypatch.setattr(
+            seeder, "create_clerk_user",
+            lambda secret, acct: created.append(acct["email"]) or {"id": "user_x"},
+        )
+
+        def no_sessions(secret, clerk_id):
+            raise seeder.ClerkApiError("POST /sessions -> 400: development only")
+
+        monkeypatch.setattr(seeder, "mint_session_token", no_sessions)
+        monkeypatch.setattr(
+            seeder, "seed_account_data",
+            lambda *a, **k: pytest.fail("must not seed without a token"),
+        )
+        assert seeder.run(dry_run=False) == 0
+        assert created == [a["email"] for a in seeder.ACCOUNTS]
+        out = capsys.readouterr().out
+        assert out.count("data NOT seeded") == 2
+        assert "PASTE INTO App Store Connect" in out

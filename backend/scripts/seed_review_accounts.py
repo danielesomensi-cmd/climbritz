@@ -400,7 +400,17 @@ def run(dry_run: bool) -> int:
             clerk_id = created["id"]
             print(f"    Clerk user created ({clerk_id})")
 
-        token = mint_session_token(secret, clerk_id)
+        # Clerk production instances reject `POST /sessions` ("Request only
+        # valid for development instances", seen 2026-11-29), so the data seed
+        # is best-effort: the account itself is ready and can sign in, which is
+        # what App Review needs. Seed it by hand in the app if history matters.
+        try:
+            token = mint_session_token(secret, clerk_id)
+        except ClerkApiError as exc:
+            print(f"    account ready, data NOT seeded (no session token: {str(exc)[:80]})")
+            results.append((acct, None))
+            print()
+            continue
 
         if already_seeded(api_base, token):
             print("    already has logs — skipping data seed (idempotent)")
