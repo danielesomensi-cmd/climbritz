@@ -40,7 +40,7 @@ upload key means a Play Console key-reset request (days).
 4. **iOS → TestFlight:** `bash ~/deploy_climbritz.sh <build>` — runs `build:mobile` + `cap sync ios` + archive + export + upload (~5–10 min; works from Claude Code's shell if the keychain is unlocked). Success = `UPLOAD SUCCEEDED` + a `Delivery UUID`. The script restores `project.pbxproj`/`Info.plist` from backup at the end — `git status` must be clean afterwards.
 5. **TestFlight external group:** App Store Connect → TestFlight → External Testing → **"Public Beta"** → Builds → **+** → pick the build. Skip it and the public link says "This beta isn't accepting any new testers".
 6. **Android AAB** (after step 4, so `out/` is fresh): `npx cap sync android && cd android && ./gradlew bundleRelease` → `android/app/build/outputs/bundle/release/app-release.aab`. `SDK location not found` → the SDK on this Mac is the Homebrew one: prefix with `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`.
-7. **Play Console:** Closed testing → Create release → upload AAB → Review release → **Start rollout** (upload alone ships nothing; ~up to 2h to reach testers).
+7. **Play Console:** Closed testing → Create release → upload AAB → Next → **Save**, then **Publishing overview → Submit change for review → Send changes for review** (since 2026-11 the old "Start rollout" button is this two-step flow; saving alone ships nothing — on 2026-11-29 the track was still on release 16 from 17 October because later AABs were never sent). Check the track afterwards: Closed testing shows the live release number.
 8. **Tag** `v<marketing>-build<N>`, add a row to `PROJECT_STATUS.md` (Delivery UUID), send the "what to test" notes.
 
 ### Traps already paid for
