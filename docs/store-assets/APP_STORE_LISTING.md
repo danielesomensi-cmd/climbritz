@@ -72,8 +72,12 @@ Collected, all linked to the user, none used for tracking:
 - User ID — App Functionality
 - Product Interaction — App Functionality + Analytics (generation log and feedback)
 
-## Still to do by the account holder before "Add for Review"
-- Content rights declaration (third-party content: the community climb catalogue)
-- App Review contact phone number
-- Demo account credentials (`backend/scripts/seed_review_accounts.py`)
-- Publish the App Privacy answers
+## Submission
+Submitted for App Review on 2026-11-29 (iOS app 1.1.0, build 36), automatic release after approval.
+- Content rights: "Yes, contains third-party content and I have the necessary rights" (the community climb catalogue).
+- App Privacy answers published.
+- iPad 13" screenshots are required because the app is installable on iPad: `ipad-13/` (2064×2752).
+- Demo account: `appreview1@climbritz.app` (spare: `appreview2@…`). The password in App Store Connect was
+  chosen by Daniele and both Clerk accounts were set to it. **Re-running `seed_review_accounts.py` resets the
+  accounts to the script's own constants** — update App Store Connect (or re-set the accounts) if you do.
+  The accounts are empty: Clerk production refuses `POST /sessions`, so the script cannot seed data there.
