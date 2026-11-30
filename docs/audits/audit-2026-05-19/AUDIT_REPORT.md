@@ -2,7 +2,7 @@
 
 **Auditor:** Claude Code (via D017 brief)
 **Scope:** 5 primary pages (homepage, `/discover`, `/discover/detail`, `/history`, `/ble-test`) + 8 secondary pages (source-only review)
-**Inputs:** 10 iPhone screenshots in `docs/audit-2026-05-19/` (committed as `preview*.webp`, NOT `IMG_7814..7823.png` as the brief expected — see "Input notes" below) + repo source at HEAD `afd6170` + the `frontend-design` skill rubric at `~/.claude/plugins/marketplaces/anthropic-agent-skills/skills/frontend-design/SKILL.md`
+**Inputs:** 10 iPhone screenshots in `docs/audits/audit-2026-05-19/` (committed as `preview*.webp`, NOT `IMG_7814..7823.png` as the brief expected — see "Input notes" below) + repo source at HEAD `afd6170` + the `frontend-design` skill rubric at `~/.claude/plugins/marketplaces/anthropic-agent-skills/skills/frontend-design/SKILL.md`
 **Date:** 2026-05-19
 
 ---

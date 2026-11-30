@@ -2,7 +2,7 @@
 
 > **Date:** 2026-06-12 · **Type:** D (read-only audit) · **DB:** `backend/data/kilter.db` (198 MB, snapshot 2026-04-01, 344,504 climbs)
 >
-> **Brief-ID note:** the brief arrived as "D018", but D018 is already taken (design/UX audit, `docs/design-audit-2026-06-04/`, commit `48ee58d`). Next free D-number per `PROJECT_STATUS.md` + `git log --all` is **D019** — used throughout.
+> **Brief-ID note:** the brief arrived as "D018", but D018 is already taken (design/UX audit, `docs/audits/design-audit-2026-06-04/`, commit `48ee58d`). Next free D-number per `PROJECT_STATUS.md` + `git log --all` is **D019** — used throughout.
 >
 > All queries run with `sqlite3 "file:...?mode=ro"` (SQLite read-only URI). Zero writes.
 

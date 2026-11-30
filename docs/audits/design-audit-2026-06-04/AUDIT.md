@@ -3,7 +3,7 @@
 **Brief:** `D-UX-DESIGN-AUDIT` → resolved sequential ID **D018** (highest prior D-brief is D017; see `PROJECT_STATUS.md` line 30 + `git log --all`).
 **Type:** D (read-only audit + design proposal). No code changed.
 **Auditor:** Claude Code.
-**Inputs:** repo source at HEAD `300b403` (clean `main`); the D017 audit (`docs/audit-2026-05-19/AUDIT_REPORT.md`); the B028/B029/B030 scheduled-brief scopes. Evaluated against the **mobile WebView viewport** per the brief's constraint, not Vercel desktop.
+**Inputs:** repo source at HEAD `300b403` (clean `main`); the D017 audit (`docs/audits/audit-2026-05-19/AUDIT_REPORT.md`); the B028/B029/B030 scheduled-brief scopes. Evaluated against the **mobile WebView viewport** per the brief's constraint, not Vercel desktop.
 **Surface walked:** every page in the `ARCHITECTURE.md` page map (homepage, `/discover`, `/discover/detail`, `/history`, `/classify`, `/ble-test`, `/sign-in`, `/sign-up`, `/dashboard`, `/upload`, `/board-map`, `/videos/detail`, `/privacy`, `/debug`) + shared components (`BottomNav`, `ClimbCard`, `FilterPanel`, `LogSection`, `RecentLogs`, `ClimbBleControls`, `StateIcons`).
 
 > **How this relates to D017.** D017's nine fix-briefs were partly executed: Sprint #1 (B022–B027) shipped, B028/B029/B030 did **not**. This audit *verified each* against current `main` (see `DELTA-VS-D017.md`) and only carries forward what's still open, then adds a layer D017 didn't reach: **token-level inconsistencies measured across the whole codebase** (two oranges, three neutral families) and a **mobile-viewport tap-target/layout-budget pass**. It does not re-list anything already fixed.

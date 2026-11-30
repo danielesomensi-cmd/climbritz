@@ -181,7 +181,7 @@ climbritz/
 ├── scripts/            sync-deadpoint.sh (build ~/Projects/deadpoint or a path arg → public/arcade/) · git-hooks/ · trim_roadmap.py
 ├── capacitor.config.ts · android/ · ios/
 ├── CLAUDE.md (this) · PROJECT_STATUS.md (decisions log) · ROADMAP_ACTIVE.md (plan) · ARCHITECTURE.md · RESEARCH.md · README.md
-└── docs/               CLERK_CAPACITOR_AUTH.md · IOS_DEPLOY_RUNBOOK.md · STORE_RELEASE_RUNBOOK.md (App Store/Play pre-submission gate + lessons) · ADMIN_RUNBOOK.md (recent-users check) · DISCOVERY_DESIGN.md · lessons.md · archive/
+└── docs/               README.md (index of every doc) · CLERK_CAPACITOR_AUTH.md · IOS_DEPLOY_RUNBOOK.md · STORE_RELEASE_RUNBOOK.md (App Store/Play pre-submission gate + lessons) · ADMIN_RUNBOOK.md (recent-users check) · DISCOVERY_DESIGN.md · lessons.md · store-assets/ · audits/ · council_reports/ · archive/
 ```
 
 Legacy redirect pages (`discover/[climb_uuid]/`, `videos/[id]/`) exist for Capacitor compat → query-param routes.

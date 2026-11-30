@@ -29,7 +29,7 @@
    `bg-surface-raised`, `rounded-card`, `shadow-elev-raised`). Color values mirror
    the zinc / emerald / amber scales the app already uses — this is the *semantic*
    layer over the existing palette, not a new set of hues, so the visual diff of
-   this phase alone is ~zero. Spec: docs/design-audit-2026-06-04/DESIGN-SYSTEM-DRAFT.md §4.1.
+   this phase alone is ~zero. Spec: docs/audits/design-audit-2026-06-04/DESIGN-SYSTEM-DRAFT.md §4.1.
 
    `@theme static` (not bare `@theme`): Tailwind v4 tree-shakes theme variables it
    thinks are unused, which would drop tokens consumed only from author CSS (the
