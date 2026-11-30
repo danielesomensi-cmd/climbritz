@@ -92,7 +92,7 @@ TestFlight afterwards.
 | `Team: Unknown Name (KSD2RSAZP2)` shown **in red** in Signing & Capabilities | Same root cause — no account logged into Xcode | Add the account (as above) |
 | Build worked before but **fails now** | **Distribution cert expired** (~12-month lifetime) | Regenerate: Manage Certificates → `+` → Apple Distribution |
 | `altool` **rejects the app-specific password** | Password revoked/invalidated by Apple | Generate a fresh one at `appleid.apple.com` → update the `APP_PASSWORD` line in `~/deploy_climbritz.sh` |
-| Public TestFlight link (`climbritz.app/get` → TestFlight) shows **"This beta isn't accepting any new testers"**, while Daniele (internal tester) installs fine | No build is approved in the external **"Public Beta"** group: the new build was never added to it, it is still in Beta App Review (first build of a new marketing version), or the last added build expired (90 days) | Standard flow step 7: External Testing → "Public Beta" → Builds → **+** → pick the build → Submit; wait for Beta App Review approval |
+| Public TestFlight link (`testflight.apple.com/join/m61nAQ53`; `climbritz.app/get` pointed there until 2026-11-30, now → App Store) shows **"This beta isn't accepting any new testers"**, while Daniele (internal tester) installs fine | No build is approved in the external **"Public Beta"** group: the new build was never added to it, it is still in Beta App Review (first build of a new marketing version), or the last added build expired (90 days) | Standard flow step 7: External Testing → "Public Beta" → Builds → **+** → pick the build → Submit; wait for Beta App Review approval |
 
 ---
 

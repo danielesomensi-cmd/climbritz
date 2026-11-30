@@ -87,8 +87,6 @@ describe('/get — smart install link (A032)', () => {
       'href',
       ANDROID_INSTALL_URL,
     );
-    expect(
-      screen.getByText('Install the free TestFlight app first, then tap Accept → Install.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Free on the App Store.')).toBeInTheDocument();
   });
 });

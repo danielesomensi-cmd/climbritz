@@ -60,9 +60,8 @@ Three levels of coaching intelligence (Coach tier):
 
 ---
 
-## 🟢 Now — 1.1.0 in App Review, device checks
+## 🟢 Now — 1.1.0 live on the App Store, device checks
 
-- [ ] **App Review — 1.1.0 (build 36)**, submitted 2026-11-29, released automatically on approval. On a rejection, paste Apple's message; known risks: Kilter catalogue (5.2.1), phone-width layout on iPad, empty reviewer accounts (`docs/STORE_RELEASE_RUNBOOK.md` → A2).
 - [ ] **App Review attachments** — screen recordings of BLE + video analysis (carried over from the A-STORE-PROD-001 Daniele item; its archive/upload, metadata, screenshots and privacy questionnaire parts were done for 1.1.0 on 2026-11-29).
 - [ ] **Password AutoFill on a real iPhone** — shipped since build 33 (B-AUTH-PERSIST C); still to verify that iOS offers the saved password in the Clerk form.
 - [ ] **1.1.0 on a real Android device** — guest mode, return after sign-in, generator feedback (GUEST-1 / GEN-3 were never tried on Android).
@@ -86,7 +85,7 @@ Three levels of coaching intelligence (Coach tier):
 
 #### Discovery Launch (Free — Week 1)
 - [ ] Landing page update (value prop, screenshots, CTA)
-- [ ] Submit to iOS App Store (TestFlight first) + Android Play Store
+- [ ] Submit to iOS App Store (TestFlight first) + Android Play Store — iOS live since 2026-11-30 (`apps.apple.com/app/id6770600150`); Play production still pending (see Store & launch)
 - [ ] Post r/kilterboard + r/climbharder · 1 Instagram Reel (build session → light board → climb)
 - [ ] Share in Kilter Facebook groups / Discord · **Target: 100 signups in 2 weeks**
 

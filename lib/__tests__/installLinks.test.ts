@@ -69,6 +69,6 @@ describe('installUrlFor', () => {
 
   it('pins the stable invite URL and the iOS target', () => {
     expect(INVITE_URL).toBe('https://climbritz.app/get');
-    expect(IOS_INSTALL_URL).toBe('https://testflight.apple.com/join/m61nAQ53');
+    expect(IOS_INSTALL_URL).toBe('https://apps.apple.com/app/id6770600150');
   });
 });

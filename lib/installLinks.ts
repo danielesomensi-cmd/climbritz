@@ -10,7 +10,10 @@
 
 export const INVITE_URL = 'https://climbritz.app/get';
 
-export const IOS_INSTALL_URL = 'https://testflight.apple.com/join/m61nAQ53';
+// iOS target is the public App Store listing (1.1.0 live since 2026-11-30;
+// before that it was the TestFlight Public Beta link). Country-less on purpose:
+// Apple routes each user to their own storefront.
+export const IOS_INSTALL_URL = 'https://apps.apple.com/app/id6770600150';
 
 // Play closed testing (track "Closed testing - Alpha"). Only members of the
 // Google Group can opt in, so Android is a two-step flow: join the group

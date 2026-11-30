@@ -5,14 +5,14 @@
 //
 // - Public: no AuthGuard (like /privacy). Static route, no dynamic segment,
 //   no next/image — Capacitor static-export safe.
-// - On mount: iPhone/iPad → TestFlight. Android and desktop stay here: Play's
-//   opt-in refuses non-members of the tester Google Group, so Android gets
-//   the two steps (join group → opt in) on the page.
+// - On mount: iPhone/iPad → the App Store listing. Android and desktop stay
+//   here: Play's opt-in refuses non-members of the tester Google Group, so
+//   Android gets the two steps (join group → opt in) on the page.
 // - Never redirects inside the native app: the route ships in the static
 //   bundle too and must not yank the WebView off to an install page.
 // - The buttons are plain <a> links pre-rendered into the HTML, so the page
 //   works before (or without) JS.
-// - This page is web-only, so the TestFlight wording is fine here. In-app
+// - This page is web-only, so the Android tester wording is fine here. In-app
 //   copy stays store-neutral (Guideline 2.2) — see Settings → Invite a friend.
 
 import { useEffect } from 'react';
@@ -63,7 +63,7 @@ export default function GetPage() {
           Get it on iPhone
         </a>
         <p className="mt-2 text-center text-sm text-text-tertiary">
-          Install the free TestFlight app first, then tap Accept → Install.
+          Free on the App Store.
         </p>
         <p className="mt-8 text-center text-sm font-semibold text-text-secondary">
           On Android — two quick steps

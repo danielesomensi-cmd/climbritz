@@ -254,3 +254,6 @@ Source: `docs/audit-2026-05-19/AUDIT_REPORT.md` → re-scoped by the D018 audit 
 ## Backlog — Technical Debt
 - [x] Retry with backoff on Gemini 503/429 (B038 — bounded 3-attempt retry on `generate_content`, transient codes only)
 - [x] Migrate `google.generativeai` → `google.genai` (B003) · API key → pydantic Settings (B003) · A020 Clerk · clean dead files (B009)
+
+#### Now — closed 2026-11-30
+- [x] **App Review — 1.1.0 (build 36)**, submitted 2026-11-29, released automatically on approval. On a rejection, paste Apple's message; known risks: Kilter catalogue (5.2.1), phone-width layout on iPad, empty reviewer accounts (`docs/STORE_RELEASE_RUNBOOK.md` → A2). → **Approved and live on the App Store 2026-11-30** (`apps.apple.com/app/id6770600150`).
