@@ -349,6 +349,7 @@ Source: `docs/audit-2026-05-19/AUDIT_REPORT.md` → re-scoped by the D018 audit 
 - [ ] Update Railway source repo (OpenClawDani → danielesomensi-cmd)
 - [ ] Set up Vercel–GitHub auto-deploy
 - [ ] B018 — pre/post-task repo-hygiene checks (re-verify `git status` + branch at task start)
+- [ ] Abuse guard on the public endpoints — `/api/climbs/search` has always accepted bare GETs, and since GUEST-1 `POST /api/climbs/generate` and the generation-feedback PUT are public too. Add a rate limit if abuse shows up (was "Auth su `/api/climbs/search`" in the old `PROJECT_STATUS.md` backlog).
 - [x] Migrate `google.generativeai` → `google.genai` (B003) · API key → pydantic Settings (B003) · A020 Clerk · clean dead files (B009)
 
 ---
