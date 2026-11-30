@@ -1,5 +1,5 @@
 # Climbritz — Active Roadmap
-> Updated: 12 June 2026
+> Last updated: 2026-11-30
 > Strategy: AI Climbing Companion — Discovery (free) + Coach (paid)
 > Completed-brief detail lives in `PROJECT_STATUS.md`; this file is the forward plan + checklist.
 
@@ -11,7 +11,7 @@ Climbritz is an AI-powered climbing companion for Kilter Board users. Two tiers,
 
 | Tier | Name | What it does | Price |
 |------|------|-------------|-------|
-| **Free** | Discovery | Search 160k+ climbs by grip type, AI session builder, problem generation, BLE board control, attempt logging | Free |
+| **Free** | Discovery | Search 204,559 climbs (Kilter Original 12x12) by grip type, AI session builder, problem generation, BLE board control, attempt logging | Free |
 | **Paid** | Coach | Video upload → AI technique analysis with climb context, move-by-move coaching, training suggestions | €7.99/month |
 
 Three levels of coaching intelligence (Coach tier):

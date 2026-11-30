@@ -37,7 +37,7 @@ upload key means a Play Console key-reset request (days).
    - iOS: `CURRENT_PROJECT_VERSION` +1 in `ios/App/App.xcodeproj/project.pbxproj` (**2 occurrences**).
    - Android: `versionCode` +1 in `android/app/build.gradle` (never reuse a code).
 3. **Commit + push** (pre-push hook runs `npm run build`).
-4. **iOS → TestFlight:** `bash ~/deploy_climbritz.sh <build>` — runs `build:mobile` + `cap sync ios` + archive + export + upload (~5–10 min; works from Claude Code's shell if the keychain is unlocked). Success = `UPLOAD SUCCEEDED` + a `Delivery UUID`. The script restores `project.pbxproj`/`Info.plist` from backup at the end — `git status` must be clean afterwards.
+4. **iOS → TestFlight:** first launch a Debug build on the paired iPhone (`IOS_DEPLOY_RUNBOOK.md` → "Smoke-test on the real iPhone before uploading" — the simulator may run an older iOS; builds 33/34 crashed at launch on iOS 27 without the UIScene life cycle). Then `bash ~/deploy_climbritz.sh <build>` — runs `build:mobile` + `cap sync ios` + archive + export + upload (~5–10 min; works from Claude Code's shell if the keychain is unlocked). Success = `UPLOAD SUCCEEDED` + a `Delivery UUID`. The script restores `project.pbxproj`/`Info.plist` from backup at the end — `git status` must be clean afterwards.
 5. **TestFlight external group:** App Store Connect → TestFlight → External Testing → **"Public Beta"** → Builds → **+** → pick the build. Skip it and the public link says "This beta isn't accepting any new testers".
 6. **Android AAB** (after step 4, so `out/` is fresh): `npx cap sync android && cd android && ./gradlew bundleRelease` → `android/app/build/outputs/bundle/release/app-release.aab`. `SDK location not found` → the SDK on this Mac is the Homebrew one: prefix with `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`.
 7. **Play Console:** Closed testing → Create release → upload AAB → Next → **Save**, then **Publishing overview → Submit change for review → Send changes for review** (since 2026-11 the old "Start rollout" button is this two-step flow; saving alone ships nothing — on 2026-11-29 the track was still on release 16 from 17 October because later AABs were never sent). Check the track afterwards: Closed testing shows the live release number.
@@ -81,6 +81,10 @@ is always lower than the cost of guessing.
 
   Pass the secret inline for one shot. Never write it into `backend/.env`.
   The script refuses to run against an `sk_test_` key.
+  **On Clerk production `POST /v1/sessions` is refused (dev-only)**, so the
+  script creates the two accounts but cannot seed their data — it says
+  "account ready, data NOT seeded". The 1.1.0 reviewer accounts
+  (`appreview1/2@climbritz.app`) are empty for this reason.
 - **Manual:** the video analysis. It needs a real video file and a live
   Gemini round-trip, so upload one per account by hand — a reviewer on an
   account with no completed analysis cannot evaluate the Coach feature.
@@ -177,11 +181,11 @@ Tag every release commit: `git tag v<marketing>-build<N>`.
 > **Never submit on a Friday.** A rejection sits unactioned over the weekend
 > and costs three days instead of one. Submit early in the week.
 
-1. **iOS archive + upload runs from Terminal.app interactively** —
-   `bash ~/deploy_climbritz.sh <build>`. Code-signing for distribution needs
-   the interactive session's keychain; from a non-interactive shell the
-   App Store export fails with `errSecInternalComponent`. Claude Code cannot
-   run this step.
+1. **iOS archive + upload** — `bash ~/deploy_climbritz.sh <build>`. Since
+   build 22 (2026-10-11) it runs from Claude Code's shell too, as long as the
+   login keychain is unlocked (`errSecInternalComponent` = locked; unlock and
+   re-run). Terminal.app is the fallback — see
+   `IOS_DEPLOY_RUNBOOK.md` → "Running from Claude Code vs Terminal.app".
 2. Android: `./gradlew bundleRelease` → signed AAB at
    `android/app/build/outputs/bundle/release/app-release.aab`. Verify the
    `versionCode` in the merged manifest before uploading.

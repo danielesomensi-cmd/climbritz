@@ -8,7 +8,7 @@
 
 ## 1. Product Vision
 
-**Kilter Climb Discovery** is the free tier of Climbritz. It turns the 160,000+ Kilter Board climb database into an intelligent training companion: search climbs by grip type, get AI-built sessions, generate new problems, and light up the board — all from one app.
+**Kilter Climb Discovery** is the free tier of Climbritz. It turns the Kilter Board climb database (204,559 Original 12x12 climbs since C001, 2026-10) into an intelligent training companion: search climbs by grip type, get AI-built sessions, generate new problems, and light up the board — all from one app.
 
 **One-liner:** "The AI training partner that knows every hold on your Kilter Board."
 
@@ -94,7 +94,7 @@ Without hold classification, Discovery is just Climbdex with a different UI. Wit
 
 ### 4.1 Advanced Search & Filters (MVP — Core)
 
-Search the 160k+ climb database with filters no other tool offers.
+Search the 204,559-climb database (Original 12x12) with filters no other tool offers.
 
 | Filter | Data Source | Complexity | In MVP? |
 |--------|-----------|------------|---------|

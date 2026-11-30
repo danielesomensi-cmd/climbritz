@@ -1,6 +1,6 @@
 # Climbritz — Architecture
 
-> Last updated: 5 June 2026 (through A026 AI Problem Generator / Remix v1)
+> Last updated: 2026-11-30
 
 ---
 
@@ -8,8 +8,8 @@
 
 Climbritz is an AI climbing companion for Kilter Board users. Two tiers:
 
-- **Discovery (free):** Search 160k+ climbs by grip type, AI session builder, problem generation, BLE board connection, attempt logging. Powered by a proprietary hold classification database (every hold tagged: jug/good crimp/crimp/sloper/undercling/pinch).
-- **Coach (€7.99/month):** Video technique analysis with Gemini 2.5 Flash, enriched with climb context (grade, holds, angle) from BoardLib DB. Move-by-move coaching feedback.
+- **Discovery (free):** Search 204,559 climbs (Kilter Original 12x12) by grip type, AI session builder, problem generation, BLE board connection, attempt logging. Usable without an account (guest mode); sign-in is asked only to save. Powered by a proprietary hold classification database (every hold tagged: jug/good crimp/crimp/sloper/undercling/pinch).
+- **Coach (planned at €7.99/month — no payment surface exists yet; Level 1 analysis is live and free):** Video technique analysis with Gemini 2.5 Flash, enriched with climb context (grade, holds, angle) from BoardLib DB. Move-by-move coaching feedback.
 
 The native app wraps the Next.js frontend via Capacitor (iOS + Android), enabling BLE connection to the Kilter Board.
 
@@ -80,11 +80,11 @@ The native app wraps the Next.js frontend via Capacitor (iOS + Android), enablin
 |-----------|------|----------------|
 | **Video API** | `api/videos.py` | Upload, list, get, delete + background analysis |
 | **Climb API** | `api/climbs.py` | Search, detail, stats (BoardLib DB queries). Search excludes animated sequences (`frames_count > 1`) globally; A019 `moves` query param applies a SQL WHERE on the cyan-hold count. **A022:** `benchmark` bool param adds `AND cs.benchmark_difficulty IS NOT NULL` — angle-specific, since the `cs` join is already constrained to the selected angle. **A029:** `nomatch` bool param adds `AND c.is_nomatch = 1` (climb-level setter rule, audit D019 — flag is authoritative, no description heuristics); `is_nomatch` is included in every search result and in the detail payload. B020: `limit` defaults to 500 with hard cap 500 (422 above); response is the envelope `{climbs, total_count}` so the UI can surface an overflow banner without a second request — `total_count` reflects all matching climbs ignoring the cap. **A021.4 overlay:** when the request is authenticated, search now also accepts `done_filter` and `project_filter` chip params (`all`/`only`/`exclude`) and enriches each climb with a `user_state` object. The overlay is a Python merge (Option A) — BoardLib lives in a separate SQLite file from the app DB, so the API layer pre-fetches matching uuids from `user_climbs` and threads them as include/exclude lists into `_build_search_filters`. |
-| **Generate API** | `api/generate.py` | `POST /api/climbs/generate` (public; optional JWT only logged). Thin wiring: builds the candidate pool via the same `_build_search_filters` path as Discovery (`min_ascents=5`; 150 most-climbed + a random draw, up to 300), then hands injected hold data and the angle's grade model to the pure `problem_generator.remix`. `meta` carries `estimated_difficulty` / `grade_drift` / `checks_passed` / `generation_id`; each roll is recorded in `problem_generations`. Same router: `PUT /api/climbs/generations/{id}/feedback` (public). 422 on pool-too-small / can't-reach-2-swaps. Ephemeral — nothing persisted (saving is A030's `/api/my-climbs`). |
+| **Generate API** | `api/generate.py` | `POST /api/climbs/generate` (public; optional JWT only logged). Thin wiring: builds the candidate pool via the same `_build_search_filters` path as Discovery (`min_ascents=5`; 150 most-climbed + a random draw, up to 300), then hands injected hold data and the angle's grade model to the pure `problem_generator.remix`. `meta` carries `estimated_difficulty` / `grade_drift` / `checks_passed` / `generation_id`; each roll is recorded in `problem_generations`. Same router: `PUT /api/climbs/generations/{id}/feedback` (public). 422 on pool-too-small / can't-reach-2-swaps. The problem itself is not saved — only the roll's log row (saving is A030's `/api/my-climbs`). |
 | **My Problems API** | `api/my_climbs.py` | A030 — CRUD for saved AI-generated problems (JWT, owner-scoped: cross-user → 404). POST validates the exact BoardLib `p{id}r{role}` frames encoding (roles {12,13,14,15}, no dup placements), prefills grade/difficulty from the seed's BoardLib stats and names the problem via `problem_name_service`. Storage `user_generated_climbs` (migration 006) is BoardLib-compatible by design (`is_listed` = future publishing flag flip, `is_nomatch` = A029 parity). Discovery merge: `my_problems=include` (default) prepends the user's problems flagged `is_mine` Python-side (Option A, BoardLib query untouched; `quality_average` → `float\|None`); `only` skips BoardLib. `POST /api/logs` branches to an owner-scoped `user_generated_climbs` lookup before the BoardLib guard; the sessions resolver falls back there for name/grade. **A031:** `POST /propose-name` (name-on-generate, `{name, source}`), optional `name`/`grade` overrides on POST, `frames` editable via PATCH (re-validated; logs stay attached), structural rules enforced everywhere (1–2 start, 1–2 finish, ≥3 holds). |
 | **Problem naming** | `services/problem_name_service.py` | A030 — Gemini 2.5-flash text-only (`thinking_budget=0`, ~50 tokens, 2s http timeout) proposes one witty 2–4 word name; ANY failure → local adjective+noun fallback. Separate module (A025 precedent): reuses `gemini_service._get_client`, the high-risk video module is untouched. Saving never fails or blocks on naming. |
 | **Holds API** | `api/holds.py` | Board composite image + individual hold images |
-| **Admin API** | `api/admin.py` | BoardLib DB sync + upload (Railway maintenance) |
+| **Admin API** | `api/admin.py` | Board DB upload (`upload-db`, Railway maintenance) + recent sign-ups (`recent-users`, `notify-recent-users` → Telegram). `sync-db` (BoardLib sync) is a dead path since the Aurora API shutdown (2026-03) |
 | **Logs API** | `api/logs.py` | A021 — POST/GET/PATCH/DELETE `/api/logs` + `GET /api/logs/sessions`. Reads `X-User-Timezone` (IANA) to resolve `local_date`. Rejects animated sequences with 422. The `/sessions` endpoint memoises a BoardLib lookup so each session climb arrives with `climb_name + grade` already attached. |
 | **User-climbs API** | `api/user_climbs.py` | A021 — `GET /api/user-climbs/{uuid}` returns `{state, recent_logs}`; `PATCH /api/user-climbs/{uuid}/project` toggles the project flag. |
 | **Stats API** | `api/stats.py` | A021 — `/pyramid` (counts by grade band, flash/send_or_better/all filter) + `/trend` (ISO-week buckets, flash/send/attempt counts). Uses memoised BoardLib grade resolver to keep BoardLib hits sub-linear. |
@@ -107,7 +107,7 @@ The native app wraps the Next.js frontend via Capacitor (iOS + Android), enablin
 
 | Page | Path | What it does |
 |------|------|-------------|
-| Homepage | `page.tsx` | Tile hub (Create with AI [A026, top], Discover, Classify, Demo LED, Video Analysis, History, Debug). Debug tile is hidden in production builds so end users only see the 5 product tiles. Video Analysis tile is a normal entry point (the B021 COMING SOON pill was removed in A-STORE-PROD-001 — Guideline 2.1). **GAME-001:** Play tile → `/play`. **ARCADE-001:** Deadpoint tile → `/arcade`. **B032 (2026-06-04):** Clerk `<UserButton>` account/sign-out control added top-right (the only homepage account entry point; homepage stays a launcher with no BottomNav). **B033:** ported off 100% inline styles → Tailwind classes + design tokens (D18-12); odd tile count now spans the last tile full-width to kill the orphan; wordmark uses the Space Grotesk display face. |
+| Homepage | `page.tsx` | Tile hub: AI Create + Discover as hero tiles, then compact tiles Play, Deadpoint, History, Contact, Classify, Demo LED Light, Video Analysis (+ Debug, hidden in production builds). Signed out, "Create account" / "Sign in" replace the ⚙️ + avatar (GUEST-1). Video Analysis tile is a normal entry point (the B021 COMING SOON pill was removed in A-STORE-PROD-001 — Guideline 2.1). **GAME-001:** Play tile → `/play`. **ARCADE-001:** Deadpoint tile → `/arcade`. **B032 (2026-06-04):** Clerk `<UserButton>` account/sign-out control added top-right (the only homepage account entry point; homepage stays a launcher with no BottomNav). **B033:** ported off 100% inline styles → Tailwind classes + design tokens (D18-12); odd tile count now spans the last tile full-width to kill the orphan; wordmark uses the Space Grotesk display face. |
 | Sign in | `app/sign-in/page.tsx` | Clerk widget (hash routing, SPA mode) |
 | Sign up | `app/sign-up/page.tsx` | Clerk widget (hash routing, SPA mode) |
 | Login | `login/page.tsx` | Redirect alias to `/sign-in` (backward compat) |
@@ -115,10 +115,10 @@ The native app wraps the Next.js frontend via Capacitor (iOS + Android), enablin
 | Dashboard | `dashboard/page.tsx` | User overview (the Profile BottomNav target; Clerk `<UserButton>` for sign-out). **B032:** mounts universal `BottomNav` so the Profile tab keeps the nav bar. |
 | Generate | `generate/page.tsx` | AI problem generator (corpus-guided remix). Query-param route, open to guests (`AuthGuard optional`; Save asks for sign-in and the generation is restored afterwards via `pending-storage.ts`). Filters (angle / grade range / moves; grip-type UI hidden until HC-7 (UX-001; `grip_types` stays reserved in the API); stars + benchmark omitted) → `generateProblem()` → renders the remix via `ClimbBoardView` + lights it up via `ClimbBleControls` (the `{placement_id, role}` output maps straight through `climb-to-leds`). "Generate again" re-rolls. **A031:** the section is labeled "AI Create"; every roll fires `/propose-name` in parallel (board never waits; stale guard on the generation counter) and shows the name big above the board; "Save as is" persists the displayed name; "Edit" / "Start from blank" hand a draft to the `/create` hold editor via sessionStorage (`climbritz:create:draft`, 1h TTL — never the query string). The editor (`app/create/`) paints roles on `BoardMap` (palette colors from `kilter-protocol.PLACEMENT_ROLES`; bolt-ons take all roles per real-corpus semantics, screw-ons Foot only), live-sends LEDs debounced 300ms while connected, and mirrors the server validation client-side. |
 | Discover | `discover/page.tsx` | Climb search + filter panel (A011). B020: renders the full result set (no internal slice) up to the backend's 500-result cap; an orange overflow banner appears at the top when `total_count > climbs.length` |
-| Climb detail | `discover/detail/page.tsx` | Board visualization + BLE control bar (A015) + Next/Prev row through the filtered list (A014, sessionStorage-backed). Reuses `/ble-test` BLE stack via `ClimbBleControls` + `climb-to-leds.ts`. **A021.3:** mounts `<LogSection>` (4-col grid Flash / Send / Attempt / Project — **UX-003** replaced the instant Remove with an Undo `Toast` that restores today's row snapshot via `patchLog()` or deletes a row the tap created, and restores a cleared project flag; light haptic on success; project-removal modal w/ Android back-button via `@capacitor/app`) + `<RecentLogs>` mini-list. Board capped at `max-w-[280px]` to fit a mid-height phone viewport (B-A021-fix-1 Round 2). **B021 (2026-05-19):** "🎬 Analyze with Coach" CTA removed pending Coach tier production readiness. |
+| Climb detail | `discover/detail/page.tsx` | Board visualization + BLE control bar (A015) + Next/Prev row through the filtered list (A014, sessionStorage-backed). Reuses `/ble-test` BLE stack via `ClimbBleControls` + `climb-to-leds.ts`. **A021.3:** mounts `<LogSection>` (4-col grid Flash / Send / Attempt / Project — **UX-003** replaced the instant Remove with an Undo `Toast` that restores today's row snapshot via `patchLog()` or deletes a row the tap created, and restores a cleared project flag; light haptic on success; project-removal modal w/ Android back-button via `@capacitor/app`) + `<RecentLogs>` mini-list. Board full width, capped at `max-w-md` on tablets (B-CSS-RESET 2/3 dropped the old 280px cap). **B021 (2026-05-19):** "🎬 Analyze with Coach" CTA removed pending Coach tier production readiness. |
 | Classify | `classify/page.tsx` | Hold classification UI (HC-5) |
 | Board map | `board-map/page.tsx` | Annotated 12x12 board map (HC-2) |
-| BLE test | `ble-test/page.tsx` | 10 pixel-art LED presets + #11 all-LEDs stress test, auto-apply on tap with 200ms debounce (A006/B009/B012/B014/B014-iter-2) |
+| BLE test | `ble-test/page.tsx` | 12 LED presets (10 pixel-art + #11 all-LEDs rainbow stress test + #12 "All White (max)", A028) + Diagnostics card (B-BLE-DIAG), auto-apply on tap with 200ms debounce (A006/B009/B012/B014/B014-iter-2) |
 | Video detail | `videos/detail/page.tsx` | Analysis results display (query-param route). **B032:** mounts universal `BottomNav`. |
 | **History** | `history/page.tsx` | A021.5 + A024 + A025 — single-scroll page: sticky date range picker (7d/30d/90d/1y/All, default 90d) + A025 AI progress-comment card (on-tap, free; `coach-comment.tsx` → `POST /api/coach/summary`) + stats header (A024 + B033: uniform 2+3 grid — Climbs volume / Sessions / Sends / Flashes / Peak grade; Climbs summed from the sessions payload, no extra endpoint. B033: SENDS = send-or-better, i.e. plain sends + flashes — a flash is a send; FLASHES is the flash-only subset) + sessions list (cards desc, climb rows link to `/discover/detail`) + Recharts horizontal-bar grade pyramid (flash/send_or_better/all filter) + Recharts line trend chart (per-series toggle for flash/send/attempt). A024 dropped the hand-rolled calendar heatmap. Recharts 3.8.1 pulled in for the two chart sections. |
 | **Coach summary** | `services/coach_summary_service.py`, `api/coach.py` | A025 — free-tier, text-only Gemini progress comment. `POST /api/coach/summary?from=&to=` (Clerk-gated) → `{summary}`. Reuses `log_service` aggregations for the range stats + `gemini_service._get_client()` (text-only, `thinking_budget=0`, no File API/JSON). Ephemeral — no model/table/migration. 0 sessions → fixed fallback (no Gemini call); Gemini failure → 502. |
@@ -143,7 +143,7 @@ Legacy redirect pages (`discover/[climb_uuid]/`, `videos/[id]/`) redirect to the
 
 **Clerk navigation on iOS (B-AUTH-PERSIST):** `ClerkSpaProvider` passes `allowedRedirectProtocols={['capacitor:']}` — clerk-js otherwise rewrites every redirect on the `capacitor://app.climbritz.app` origin to `/` (the Sign up link bounced back to `/sign-in`). `toAppPath()` turns the origin-only post-sign-in target (empty path) into `/`. `RememberEmail` (mounted in the provider) stores the signed-in primary email in `localStorage` `climbritz:auth:last-email`; `/sign-in` passes it to `<SignIn initialValues>` after the first client effect. Only the email is stored, never the password; Delete account clears it, a normal sign-out keeps it.
 
-### Database (SQLite / PostgreSQL)
+### Database (SQLite in dev and production; PostgreSQL planned)
 
 | Table | Key Columns | Notes |
 |-------|-------------|-------|
@@ -151,10 +151,15 @@ Legacy redirect pages (`discover/[climb_uuid]/`, `videos/[id]/`) redirect to the
 | `video_uploads` | id, user_id, filename, file_path, processing_status, form_analysis, gemini_file_id | form_analysis is JSON |
 | `climb_logs` | id, user_id, climb_uuid, angle, local_date, result_type (CHECK flash/send/attempt), attempts_count | A021 — append-mostly source of truth. UNIQUE on (user_id, climb_uuid, angle, local_date) so same-day re-taps upgrade in place. FK to users with ON DELETE CASCADE. |
 | `user_climbs` | id, user_id, climb_uuid, angle, is_project, best_result (CHECK flash/send/null), last_logged_at | A021 — derived state cache kept in sync by `log_service`. UNIQUE on (user_id, climb_uuid, angle). FK to users with ON DELETE CASCADE. |
+| `user_hold_classifications` | id, user_id, placement_id, category | Migration 005 (A023) — per-user grip-type tag per hold, cloud-synced from `/classify`. |
+| `user_generated_climbs` | uuid, user_id, name, frames, angle, grade, difficulty, seed_climb_uuid, is_listed, is_nomatch | Migration 006 (A030) — saved AI-generated / hand-made problems, BoardLib-compatible frames encoding. |
+| `problem_generations` | id, user_id (nullable), angle, grade_min/max, moves, seed_climb_uuid, frames, swapped_count, estimated_difficulty, grade_drift, checks_passed, saved_climb_uuid, rating, perceived_difficulty | Migration 007 (GEN-3) — one row per generator roll, guests included; feedback and the save link live on the same row. |
 
 Processing statuses: `pending` → `processing` → `completed` / `failed`
 
-> **Planned:** `hold_classifications` table (HC-7) — will store grip-type tags per hold for Discovery features.
+SQLite FK enforcement is off, so the declared `ON DELETE CASCADE` constraints are no-ops (ticket B-FK-ENFORCE); account erasure deletes every table explicitly, child-first.
+
+> **Planned:** a canonical cross-user `hold_classifications` table (HC-7) — will aggregate grip-type tags per hold for Discovery features.
 
 ---
 
@@ -233,7 +238,8 @@ Three GET fetches drive the page (`/api/logs/sessions`, `/api/stats/pyramid`, `/
 │  │  FastAPI (uvicorn)                 │  │
 │  │  Port: $PORT (8080)                │  │
 │  │  startCommand:                     │  │
-│  │    1. Check/download BoardLib DB   │  │
+│  │    1. Check BoardLib DB (download  │  │
+│  │       fallback = dead path, C001)  │  │
 │  │    2. alembic upgrade head         │  │
 │  │    3. uvicorn app.main:app         │  │
 │  │  Health: GET /health → 200         │  │
@@ -252,7 +258,7 @@ Video storage: local filesystem (S3 planned)
 
 **Note:** SQLite is on a persistent Railway volume (`/data/climbritz`) — data survives redeploys. The startup command (in `backend/railway.toml`) checks for a valid BoardLib DB (`SELECT 1 FROM climbs`), re-downloads if missing or invalid (D014), then runs migrations and starts uvicorn. **Since C001 (2026-10) the re-download is a dead path** (Aurora API shut down 2026-03): the DB is a board-only subset (Kilter Original 12x12 with kickboard, ~62 MB) built locally with `backend/scripts/build_board_db.py` from the previous DB + the public Boardsesh snapshot, then pushed with `POST /api/admin/upload-db` (atomic, no redeploy). Migration to PostgreSQL is planned for Phase 7.
 
-**Native app (Phase 3e):** Capacitor wraps the Next.js frontend → iOS App Store + Android Play Store. BLE connection via a custom protocol stack:
+**Native app (Phase 3e):** Capacitor wraps the Next.js frontend → iOS App Store + Android Play Store. **iOS uses the UIScene life cycle** (B-IOS27-SCENE): `UIApplicationSceneManifest` in `ios/App/App/Info.plist` + a `SceneDelegate` in `AppDelegate.swift` that keeps `AppDelegate.window` (read by Capacitor) in sync and forwards URL / user-activity events to `ApplicationDelegateProxy`. Mandatory for apps built with the iOS 27 SDK — without it the app traps at launch on iOS 27; the simulator may run an older iOS, so a launch on the paired iPhone (`xcrun devicectl`, `docs/IOS_DEPLOY_RUNBOOK.md`) is the check. BLE connection via a custom protocol stack:
 
 ```
 app/ble-test/page.tsx + ClimbBleControls   UI — preset grid / climb controls, auto-apply debounce, error banner
@@ -372,10 +378,10 @@ POST /api/videos/upload + climb_id + angle
 |----------|--------|-----|
 | Video analysis | Gemini File API (whole video, 1 call) | Frame-by-frame = rate limit disaster (15 req/min) |
 | Background processing | FastAPI BackgroundTasks | Celery/Redis too complex for MVP |
-| Climb data | BoardLib (pip install) | Downloads official Kilter Board SQLite DB locally |
+| Climb data | Board-only Kilter SQLite DB (Aurora/BoardLib schema) | BoardLib downloaded the official DB until the Aurora API shut down (2026-03); since C001 the DB is rebuilt with `build_board_db.py` from the frozen local DB + the public Boardsesh snapshot (204,559 Original 12x12 climbs) |
 | Climb identification | Search/autocomplete first | Visual LED recognition deferred to Phase 4 |
 | UUID storage | String(36) | SQLite + PostgreSQL compatibility |
-| Dev database | SQLite | Simple, no setup, PostgreSQL for prod |
+| App database | SQLite in dev and in production (Railway persistent volume) | Simple, no setup; PostgreSQL planned (Phase 7) |
 | Native app | Capacitor (wraps Next.js) | BLE plugin available, zero frontend rewrite, iOS + Android |
 | BLE | Custom encoder (`kilter-protocol.ts`) over `@capacitor-community/bluetooth-le` | Pure encoder reimplemented from grip-connect reference. API level 3 + 2. grip-connect stays as reference, not imported. Web Bluetooth insufficient for iOS Safari |
 | Hold classification | Manual classification via `/classify` UI | HC-4 (AI batch) removed — manual-first by Daniele + Christie in gym. Proprietary asset, prerequisite for Discovery |
@@ -395,7 +401,10 @@ POST /api/videos/upload + climb_id + angle
 |----------|---------|---------|-------|
 | `DATABASE_URL` | SQLAlchemy connection string | — (required) | `.env` |
 | `CLERK_JWKS_URL` | Clerk JWKS endpoint for JWT verification (REQUIRED in production — startup guard) | `""` | `.env`, Railway |
-| `CLERK_SECRET_KEY` | Clerk server-side secret (optional — backend currently only needs JWKS) | `""` | `.env`, Railway |
+| `CLERK_SECRET_KEY` | Clerk Backend API secret — used by account deletion (`DELETE /api/users/me`) and the admin recent-users endpoints; JWT verification itself only needs JWKS | `""` | `.env`, Railway |
+| `CLERK_WEBHOOK_SECRET` | Svix signing secret for `POST /api/webhooks/clerk` (503 when unset) | `""` | Railway |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | New-sign-up alert + on-request admin summary (skipped when unset) | `""` | Railway |
+| `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD` | Welcome email via Gmail SMTP (Google App Password; skipped when unset) | `""` | Railway |
 | `CLERK_PUBLISHABLE_KEY` | Clerk publishable key (also as `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for frontend) | `""` | `.env`, Vercel |
 | `GEMINI_API_KEY` | Google AI Studio API key | `""` | `.env`, Railway |
 | `GEMINI_MODEL` | Gemini model to use | `gemini-2.5-flash` | `.env` |
@@ -414,4 +423,4 @@ See `backend/app/core/config.py` for the full Pydantic Settings model.
 For the complete API endpoint list and project structure tree, see `CLAUDE.md`.
 For strategy, pricing, and phase plan, see `ROADMAP_ACTIVE.md`.
 
-*Architecture doc created: March 2026 (B002) — Last updated: 30 May 2026 (A023 + B021)*
+*Architecture doc created: March 2026 (B002)*

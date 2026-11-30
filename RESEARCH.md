@@ -1,5 +1,5 @@
 # Climbritz — Ecosystem Research & Technical Audit
-> Last updated: April 2026
+> Last updated: 2026-11-30
 > Purpose: Map existing tools, data sources, and technical feasibility for AI climbing coaching
 
 ---
@@ -22,7 +22,7 @@ Climbritz is a two-tier product: **Discovery (free)** + **Coach (paid, €7.99/m
 ## Kilter Board Ecosystem — Key Findings
 
 ### The Official Kilter Board App
-- **160,000+ climbs** in the database, set by climbers worldwide
+- **Hundreds of thousands of climbs** across all board sizes and layouts (the full BoardLib DB below: 344k+), set by climbers worldwide. The Original 12x12 subset Climbritz serves is **204,559 climbs** (C001, 2026-10)
 - Each climb has: unique ID, name, setter, grade, angle, layout string (hold positions + roles), star rating, ascent count
 - Beta videos are linked as **Instagram URLs** (not YouTube) — stored in the app's local SQLite database
 - Hold roles are color-coded: Green = Start, Cyan = Middle, Magenta = Finish, Orange = Foot Only
@@ -249,14 +249,14 @@ Start with **Option B** (curated list of 10-20 known strong Kilter Board climber
 ## Target Board Configuration
 - **Board:** Kilter Board Original Layout
 - **BoardLib board_name:** `kilter`
-- **Database command:** `boardlib database kilter kilter.db`
+- **Database command:** `boardlib database kilter kilter.db` — dead since the Aurora API shutdown (2026-03); see Storage below for the current refresh path
 
 ---
 
 ## Impact on Architecture
 
 ### New Dependencies
-- `boardlib` — Python, pip installable, for downloading/syncing Kilter Board database
+- `boardlib` — Python, pip installable, for downloading/syncing Kilter Board database (sync dead since 2026-03; the schema is still the one our board-only DB uses)
 - YouTube Data API v3 — for searching beta videos (future phase)
 - `yt-dlp` — for downloading YouTube videos (future phase)
 
