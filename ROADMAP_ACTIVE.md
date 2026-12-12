@@ -122,6 +122,7 @@ Three levels of coaching intelligence (Coach tier):
 | HC-3 | Validate taxonomy with Christie (20 random holds) | Daniele | ⏳ (>80% agreement → confirmed) |
 | HC-6 | Daniele + Christie classify all holds via `/classify` (in gym) | Daniele | ⏳ |
 | HC-REVIEW | AI draft for the 336 bolt-ons (drawings + size + DB usage + official hold numbers) + `/classify` review mode: one tap ✓ confirm or pick the right type, 20 at a time near holds already done, AI score at the end | Claude Code | ✅ test batch of 20 → Daniele |
+| HC-VERIFY | Draft checked against mounting orientation (install guide) + usage difficulty (13 bolt-ons changed, 12 underclings) + 153 screw-ons proposed (crimp) → 489 proposals; `/classify` **Confirm by type**: all holds of one proposed type on board + thumbnails + lit on the wall, untag the wrong ones, save the rest in one tap (Undo), untagged → one-by-one | Claude Code | ✅ 2026-12-12 → Daniele confirms on the wall |
 | HC-7 | Store classifications in canonical DB + apply to board sizes | Claude Code | ⏳ STOP gate |
 
 > HC-4 (AI batch classification) removed — manual classification by experts is faster/cheaper/more accurate for ~336 holds. May revisit AI batch when expanding to other boards. A023 shipped per-user cloud-synced classification (the crowdsource collection layer); HC-7 is the future cross-user canonical aggregation.
