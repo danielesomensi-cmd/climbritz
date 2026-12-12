@@ -235,7 +235,7 @@ function BleTestContent() {
               { label: 'Start (12)', color: '#00FF00' },
               { label: 'Middle (13)', color: '#00FFFF' },
               { label: 'Finish (14)', color: '#FF00FF' },
-              { label: 'Foot (15)', color: '#FFB600' },
+              { label: 'Foot (15)', color: '#FFFF00' },
             ].map(({ label, color }) => (
               <div key={label} className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />

@@ -49,6 +49,11 @@ describe('encodeColor', () => {
     // (7<<5)|(5<<2)|0 = 224+20 = 244
     expect(encodeColor('FFB600')).toBe(244);
   });
+
+  test('Foot role lights red and green at full (yellow, as bright as the other roles)', () => {
+    // (7<<5)|(7<<2)|0 = 224+28 = 252
+    expect(encodeColor(PLACEMENT_ROLES[15])).toBe(252);
+  });
 });
 
 // --- encodePreset: reference vector for Preset #1 "All Corners" ---
@@ -313,7 +318,11 @@ describe('encodeColorV2', () => {
   });
 
   test('Foot role FFB600 → R=3, G=floor(182/64)=2, B=0', () => {
-    expect(encodeColorV2(PLACEMENT_ROLES[15])).toBe((3 << 6) | (2 << 4));
+    expect(encodeColorV2('FFB600')).toBe((3 << 6) | (2 << 4));
+  });
+
+  test('Foot role → R=3, G=3, B=0 (both channels at full)', () => {
+    expect(encodeColorV2(PLACEMENT_ROLES[15])).toBe((3 << 6) | (3 << 4));
   });
 });
 
@@ -349,7 +358,7 @@ describe('encodePreset (API level 2)', () => {
     expect(decoded).toEqual([
       { position: 0, rgb: [0, 3, 0] },    // start — green
       { position: 300, rgb: [0, 3, 3] },  // middle — cyan
-      { position: 1023, rgb: [3, 2, 0] }, // foot — orange
+      { position: 1023, rgb: [3, 3, 0] }, // foot — yellow, both channels at full
     ]);
   });
 

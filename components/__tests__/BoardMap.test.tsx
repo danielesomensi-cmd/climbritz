@@ -125,6 +125,18 @@ describe('BoardMap component', () => {
     expect(screwWidth).toBeLessThan(boltWidth);
   });
 
+  it('a lit screw-on (foot) gets a bigger, thicker ring than an idle one', () => {
+    const screw = (id: number) => ({
+      placement_id: id, hole_id: id, x: 60, y: 80, hole_name: 'screw', default_role: 'foot',
+      set_name: 'Screw Ons', set_id: 20, role_id: 15,
+    });
+    render(<BoardMap placements={[screw(3001), screw(3002)]} holdColors={{ 3001: '#facc15' }} />);
+    const lit = screen.getByTestId('hold-3001') as HTMLElement;
+    const idle = screen.getByTestId('hold-3002') as HTMLElement;
+    expect(parseFloat(lit.style.width)).toBeGreaterThan(parseFloat(idle.style.width));
+    expect(lit.style.borderWidth).toBe('2.5px');
+  });
+
   it('handles empty placements array gracefully', () => {
     render(<BoardMap placements={[]} />);
     expect(screen.getByTestId('board-map')).toBeInTheDocument();

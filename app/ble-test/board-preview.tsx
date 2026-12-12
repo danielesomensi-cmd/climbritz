@@ -12,7 +12,7 @@ const ROLE_COLORS: Record<number, string> = {
   12: '#00FF00', // Start   — green
   13: '#00FFFF', // Middle  — cyan
   14: '#FF00FF', // Finish  — magenta
-  15: '#FFB600', // Foot    — orange
+  15: '#FFFF00', // Foot    — yellow
 };
 
 function holdColor(hold: LedHold): string {

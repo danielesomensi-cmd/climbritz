@@ -3,7 +3,7 @@
 // kilter-protocol.PLACEMENT_ROLES); the new / previewed hold is plain white.
 // No per-player colors on the wall: the 3-3-2 color quantizer and the orange
 // foot role would make them ambiguous.
-// GAME-002 feet mode: feet go out as role 15 (FFB600, yellow); the new foot
+// GAME-002 feet mode: feet go out as role 15 (FFFF00, yellow); the new foot
 // of the turn is white like the new hand hold and blinks with it.
 
 import type { EncoderHold } from '@/lib/ble/kilter-protocol';

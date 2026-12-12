@@ -21,7 +21,12 @@ export const PLACEMENT_ROLES: Record<number, string> = {
   12: '00FF00', // Start  — green
   13: '00FFFF', // Middle — cyan
   14: 'FF00FF', // Finish — magenta
-  15: 'FFB600', // Foot   — orange
+  // Foot — yellow with both channels at full. The official app sends FFA500
+  // (orange): the board only keeps 3 bits of green (2 on API level 2), so that
+  // orange lit at 5/7 (2/3) green while every other role is at 100% — on the
+  // wall the feet were the dimmest holds. FFFF00 = 7/7 (3/3), ~30% brighter,
+  // and the same yellow the screen shows.
+  15: 'FFFF00',
 };
 
 // --- Packet markers ---

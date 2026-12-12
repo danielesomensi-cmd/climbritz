@@ -75,6 +75,9 @@ export default function BoardMap({
   // much smaller than bolt-on handholds, so we draw them roughly half-size.
   const boltPct = isMini ? '3.2%' : '4.2%';
   const screwPct = isMini ? '1.8%' : '2.3%';
+  // A lit screw-on (usually a foot) gets a bigger ring than an idle one: at the
+  // idle size a 1.5px yellow ring was barely visible on the phone.
+  const screwActivePct = isMini ? '2.6%' : '3.2%';
 
   return (
     <div
@@ -97,7 +100,7 @@ export default function BoardMap({
         const isHighlighted = hold.placement_id === highlightId;
         const customColor = holdColors?.[hold.placement_id];
         const isScrewOn = hold.set_id === SET_SCREW_ONS;
-        const holdPct = isScrewOn ? screwPct : boltPct;
+        const holdPct = isScrewOn ? (customColor ? screwActivePct : screwPct) : boltPct;
 
         // Active hold (has a role color): hollow ring — transparent fill +
         // thick colored border — so you can still see the physical hold
@@ -113,8 +116,8 @@ export default function BoardMap({
         const ringBorder = customColor
           ? {
               borderColor: customColor,
-              borderWidth: isScrewOn ? '1.5px' : '2.5px',
-              boxShadow: `0 0 4px ${customColor}`,
+              borderWidth: isScrewOn && isMini ? '2px' : '2.5px',
+              boxShadow: `0 0 ${isScrewOn ? 6 : 4}px ${customColor}`,
             }
           : {};
 
