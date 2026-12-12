@@ -66,7 +66,7 @@ Three levels of coaching intelligence (Coach tier):
 - [ ] **Password AutoFill on a real iPhone** — shipped since build 33 (B-AUTH-PERSIST C); still to verify that iOS offers the saved password in the Clerk form.
 - [ ] **1.1.0 on a real Android device** — guest mode, return after sign-in, generator feedback (GUEST-1 / GEN-3 were never tried on Android).
 - [ ] **ARCADE-001 follow-up:** on-device check — WebGL frame rate (the game steps quality down on its own) and iframe touch/tap latency on iOS WKWebView + Android WebView; re-run `scripts/sync-deadpoint.sh` after Deadpoint changes before a release.
-- [ ] **DISC-GRADE in the next mobile build** — grade strip + filter chips are on the web only; check on a real iPhone that the strip scrolls smoothly and the "Any" chip stays pinned.
+- [ ] **DISC-GRADE + DISC-2 on a real iPhone (1.2.0)** — grade strip scrolls smoothly with "Any" pinned, My grade, sort select (native picker), Done/Project toggle row, grade/angle remembered after force-quitting the app.
 - [ ] **Follow-up — `CLERK_WEBHOOK_SECRET` is NOT set on Railway** ⇒ `POST /api/webhooks/clerk` returns 503 and **new-signup Telegram alerts never fire**. Not a submission blocker. Fix: Clerk dashboard → Webhooks → signing secret → set the var on Railway.
 
 ---
@@ -79,14 +79,6 @@ Three levels of coaching intelligence (Coach tier):
 - [ ] **Play Console** — finish Internal Testing setup (App content / Data safety / Content rating, Store listing assets: 512×512 icon + feature graphic + screenshots).
 - [ ] **Follow-up — no cost cap on video analysis.** A consequence of Phase 1's finding: with no quota *and* no rate limit, Gemini spend is unbounded per user. Not a review risk, but worth a bound before any Reddit-scale launch.
 - [ ] **B-AUTH-PERSIST follow-ups** — (A) Clerk session max lifetime stays at 7 days: the setting is **Pro-only** (Hobby plan), revisit if we upgrade; (C, Android) `assetlinks.json` with the Play App Signing SHA-256; confirm sign-up on a real Android device.
-
-### Discover — follow-ups from the 2026-12-12 UI audit
-
-- [ ] **"My grade" preset** — one chip on the grade strip that picks the user's range from their logs (e.g. peak send −2 … +1).
-- [ ] **Readable search error** — the red box still prints `[API_BASE=…] TypeError: …`; show "Couldn't load climbs — check your connection" + Retry, keep the raw text for `/debug`.
-- [ ] **Done / Project rows take two full rows** above the Filters button for signed-in users; fold them into one row (e.g. "Hide done" + "Projects" toggles) or into the panel so the list starts higher.
-- [ ] **Sort is counted and cleared as a filter** — move it out of the badge / Clear all (a sort preference should survive Clear all), e.g. a small "Sort" control next to the result count.
-- [ ] **Remember the last grade across sessions** — filters live in sessionStorage (24h, per tab), so a cold app start forgets the grade.
 
 ### Phase 3.5 — Soft Launch & Community Validation
 
