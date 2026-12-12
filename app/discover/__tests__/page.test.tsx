@@ -584,8 +584,9 @@ describe('DiscoverPage', () => {
       searchClimbsMock.mockResolvedValue(envelope(climbs, 1500));
       render(<DiscoverPage />);
       const banner = await screen.findByTestId('results-overflow-banner');
-      expect(banner).toHaveTextContent('Showing the first 500 of 1500 results');
-      expect(banner).toHaveTextContent('Narrow the filters');
+      expect(screen.getByTestId('results-count')).toHaveTextContent('1,500 climbs');
+      expect(banner).toHaveTextContent('showing the first 500');
+      expect(banner).toHaveTextContent('narrow the filters');
     });
 
     it('does NOT show banner when total_count == climbs.length', async () => {

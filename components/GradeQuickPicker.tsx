@@ -14,6 +14,13 @@ import Chip from '@/components/ui/Chip';
 // inside the collapsed Filters panel). One tap = one grade, a second tap =
 // a range, tapping the single picked grade again or "Any" clears it.
 
+/** 5c — first grade in view when nothing is picked. */
+const DEFAULT_FIRST_VISIBLE = 15;
+const PEEK_PX = 24;
+
+/** Horizontal chip rows: swipe on touch, no desktop scrollbar track. */
+export const HIDE_SCROLLBAR = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+
 interface GradeQuickPickerProps {
   gradeMin?: number;
   gradeMax?: number;
@@ -27,16 +34,22 @@ export default function GradeQuickPicker({ gradeMin, gradeMax, onChange }: Grade
   const single = gradeMin !== undefined && gradeMin === gradeMax;
   const label = gradeRangeLabel(range);
 
-  // Centre the picked grade once, on mount (e.g. back from a climb with 7a
-  // picked, which would otherwise sit off-screen). Never on a tap: the strip
-  // must not move under the finger between the two taps of a range.
+  // Position the strip once, on mount — never on a tap: it must not move
+  // under the finger between the two taps of a range. A picked grade is
+  // centred (back from a climb with 7a picked); with none picked the strip
+  // opens on 5c so the common board grades (6a–7a) are on screen, with a
+  // sliver of 5b peeking on the left to say "scroll for easier".
   useEffect(() => {
     const strip = stripRef.current;
-    const target = gradeMin ?? gradeMax;
-    if (!strip || target === undefined) return;
+    if (!strip) return;
+    const picked = gradeMin ?? gradeMax;
+    const target = picked ?? DEFAULT_FIRST_VISIBLE;
     const chip = strip.querySelector<HTMLElement>(`[data-difficulty="${target}"]`);
     if (!chip) return;
-    strip.scrollLeft = chip.offsetLeft - strip.clientWidth / 2 + chip.offsetWidth / 2;
+    strip.scrollLeft =
+      picked !== undefined
+        ? chip.offsetLeft - strip.clientWidth / 2 + chip.offsetWidth / 2
+        : chip.offsetLeft - PEEK_PX;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -71,7 +84,7 @@ export default function GradeQuickPicker({ gradeMin, gradeMax, onChange }: Grade
         <div
           ref={stripRef}
           data-testid="grade-strip"
-          className="relative flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 pr-4"
+          className={`relative flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 pr-4 ${HIDE_SCROLLBAR}`}
         >
           {GRADES.map((g) => (
             <Chip

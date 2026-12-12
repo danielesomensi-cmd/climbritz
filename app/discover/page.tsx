@@ -18,7 +18,7 @@ import FilterPanel, {
   countActiveFilters,
   type Filters,
 } from '@/components/FilterPanel';
-import GradeQuickPicker from '@/components/GradeQuickPicker';
+import GradeQuickPicker, { HIDE_SCROLLBAR } from '@/components/GradeQuickPicker';
 import BottomNav from '@/components/BottomNav';
 import AuthGuard from '@/components/AuthGuard';
 import { useGoToSignIn } from '@/components/SignInPrompt';
@@ -315,7 +315,7 @@ function DiscoverPageInner() {
           {/* Angle selector — bleeds to the screen edge so a clipped chip
               reads as "scroll for more". */}
           <div
-            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+            className={`-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 ${HIDE_SCROLLBAR}`}
             data-testid="angle-selector"
           >
             {ANGLES.map((a) => (
@@ -516,6 +516,15 @@ function DiscoverPageInner() {
               className={`text-sm text-zinc-400 ${loading ? 'opacity-60' : ''}`}
             >
               {totalCount.toLocaleString('en-US')} {totalCount === 1 ? 'climb' : 'climbs'}
+              {/* B020: the list is capped (500); say so on the same line
+                  instead of a separate banner repeating the count. */}
+              {totalCount > results.length && (
+                <span data-testid="results-overflow-banner">
+                  {' '}
+                  · showing the first {results.length.toLocaleString('en-US')} — narrow the
+                  filters for the rest
+                </span>
+              )}
             </p>
           )}
 
@@ -542,16 +551,6 @@ function DiscoverPageInner() {
                   )
                 }
               />
-            </div>
-          )}
-
-          {/* B020: overflow banner when results are capped below total match count. */}
-          {!loading && !error && totalCount > results.length && (
-            <div
-              data-testid="results-overflow-banner"
-              className="px-4 py-3 rounded-lg bg-orange-500/10 border border-orange-500/40 text-orange-200 text-sm"
-            >
-              Showing the first {results.length} of {totalCount} results. Narrow the filters to be more precise.
             </div>
           )}
 
