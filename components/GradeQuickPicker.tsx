@@ -25,9 +25,29 @@ interface GradeQuickPickerProps {
   gradeMin?: number;
   gradeMax?: number;
   onChange: (next: GradeRange) => void;
+  /** Signed-in only: shows the "My grade" button (range from the user's own
+   *  sends — the page owns the fetch, see app/discover/my-grade.ts). */
+  myGrade?: {
+    onPick: () => void;
+    loading: boolean;
+    /** The current range is the one My grade picked. */
+    active: boolean;
+  };
+  /** One-off message in place of the hint (e.g. "Log a few sends first"). */
+  note?: string | null;
+  /** Bump to scroll the picked range into view — for a range applied by the
+   *  page (My grade), never for a tap on the strip itself. */
+  revealKey?: number;
 }
 
-export default function GradeQuickPicker({ gradeMin, gradeMax, onChange }: GradeQuickPickerProps) {
+export default function GradeQuickPicker({
+  gradeMin,
+  gradeMax,
+  onChange,
+  myGrade,
+  note,
+  revealKey = 0,
+}: GradeQuickPickerProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const range: GradeRange = { gradeMin, gradeMax };
   const none = gradeMin === undefined && gradeMax === undefined;
@@ -53,22 +73,58 @@ export default function GradeQuickPicker({ gradeMin, gradeMax, onChange }: Grade
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Centre the whole picked range when the page applied it (My grade): a 7a
+  // climber's 6c–7a+ would otherwise sit off-screen to the right.
+  useEffect(() => {
+    if (!revealKey) return;
+    const strip = stripRef.current;
+    if (!strip || gradeMin === undefined) return;
+    const lo = strip.querySelector<HTMLElement>(`[data-difficulty="${gradeMin}"]`);
+    const hi = strip.querySelector<HTMLElement>(`[data-difficulty="${gradeMax ?? gradeMin}"]`);
+    if (!lo || !hi) return;
+    const mid = (lo.offsetLeft + hi.offsetLeft + hi.offsetWidth) / 2;
+    strip.scrollLeft = mid - strip.clientWidth / 2;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealKey]);
+
   return (
     <section data-testid="grade-quick-picker" aria-label="Grade">
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <span className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Grade</span>
-        <span data-testid="grade-summary" className="text-xs text-zinc-400">
-          {none ? (
-            'Tap one grade, or two for a range'
-          ) : single ? (
-            <>
-              <span className="font-semibold text-orange-300">{label}</span> · tap another for a
-              range
-            </>
-          ) : (
-            <span className="font-semibold text-orange-300">{label}</span>
-          )}
-        </span>
+      <div className="mb-1 flex min-h-[44px] items-center justify-between gap-3">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-zinc-400">
+          <span className="font-semibold uppercase tracking-wide">Grade</span>
+          <span data-testid="grade-summary" aria-live="polite">
+            {note ? (
+              note
+            ) : none ? (
+              'Tap 1 grade, or 2 for a range'
+            ) : single ? (
+              <>
+                <span className="font-semibold text-orange-300">{label}</span> · tap another for a
+                range
+              </>
+            ) : (
+              <span className="font-semibold text-orange-300">{label}</span>
+            )}
+          </span>
+        </p>
+        {myGrade && (
+          <button
+            type="button"
+            data-testid="grade-mine"
+            aria-pressed={myGrade.active}
+            aria-busy={myGrade.loading}
+            disabled={myGrade.loading}
+            onClick={myGrade.onPick}
+            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-pill border px-3 text-sm touch-manipulation select-none ${
+              myGrade.active
+                ? 'border-orange-500 bg-orange-500/15 font-semibold text-orange-200'
+                : 'border-border-strong bg-surface-overlay text-text-secondary hover:border-zinc-600'
+            } ${myGrade.loading ? 'opacity-60' : ''}`}
+          >
+            <span aria-hidden>★</span>
+            {myGrade.loading ? 'My grade…' : 'My grade'}
+          </button>
+        )}
       </div>
       {/* "Any" stays pinned; the grades scroll and bleed to the screen edge so
           a clipped chip reads as "scroll for more". */}

@@ -2,7 +2,8 @@
  * A021.4.5 — Discovery chip filters integration tests.
  *
  * Covers:
- *  - Chip rows render with 'all' default on first load (no stored state)
+ *  - One row of four toggles (Hide done / Projects only / Done only /
+ *    Hide projects), all off on first load; tapping an active one resets it
  *  - Clicking 'Solo' / 'Escludi' updates the search params + survives a
  *    navigation round-trip via sessionStorage (forward-compatible)
  *  - countActiveFilters reflects non-'all' chip state on the Filters badge
@@ -47,32 +48,24 @@ beforeEach(() => {
   jest.clearAllMocks();
   searchParamsString = '';
   window.sessionStorage.clear();
+  window.localStorage.clear();
   searchClimbsMock.mockResolvedValue({ climbs: [], total_count: 0 });
 });
 
 describe('Discovery chip filters — defaults', () => {
-  it('renders both chip rows with "Tutti" active on first load', async () => {
+  it('renders one row of four toggles, all off on first load', async () => {
     render(<DiscoverPage />);
     await waitFor(() =>
-      expect(screen.getByTestId('chip-done-all')).toBeInTheDocument(),
+      expect(screen.getByTestId('chip-done-exclude')).toBeInTheDocument(),
     );
-    expect(screen.getByTestId('chip-done-all')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(screen.getByTestId('chip-project-all')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    // 'Solo' and 'Escludi' inactive on both rows
-    expect(screen.getByTestId('chip-done-only')).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    expect(screen.getByTestId('chip-project-exclude')).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    for (const id of ['chip-done-exclude', 'chip-project-only', 'chip-done-only', 'chip-project-exclude']) {
+      expect(screen.getByTestId(id)).toHaveAttribute('aria-pressed', 'false');
+    }
+    // The old All / Only / Exclude rows are gone — "all" is "nothing on".
+    expect(screen.queryByTestId('chip-done-all')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('chip-project-all')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chip-done-exclude')).toHaveTextContent('Hide done');
+    expect(screen.getByTestId('chip-project-only')).toHaveTextContent('Projects only');
   });
 
   it('does not contribute to the filter badge when both chips are "Tutti"', async () => {
@@ -85,6 +78,30 @@ describe('Discovery chip filters — defaults', () => {
 });
 
 describe('Discovery chip filters — interaction', () => {
+  it('tapping an active toggle again puts the field back to all', async () => {
+    render(<DiscoverPage />);
+    const chip = await screen.findByTestId('chip-done-exclude');
+    fireEvent.click(chip);
+    await waitFor(() => expect(chip).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(chip);
+    await waitFor(() => {
+      const lastCall = searchClimbsMock.mock.calls[searchClimbsMock.mock.calls.length - 1];
+      expect(lastCall?.[0]).toEqual(expect.objectContaining({ done_filter: 'all' }));
+    });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('"Hide done" and "Done only" are one field: picking one turns the other off', async () => {
+    render(<DiscoverPage />);
+    fireEvent.click(await screen.findByTestId('chip-done-exclude'));
+    fireEvent.click(screen.getByTestId('chip-done-only'));
+    await waitFor(() =>
+      expect(screen.getByTestId('chip-done-only')).toHaveAttribute('aria-pressed', 'true'),
+    );
+    expect(screen.getByTestId('chip-done-exclude')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('filter-count-badge')).toHaveTextContent('1');
+  });
+
   it('tapping "Solo" on Done sends done_filter=only to searchClimbs', async () => {
     render(<DiscoverPage />);
     await waitFor(() =>
@@ -193,15 +210,12 @@ describe('Discovery chip filters — persistence', () => {
     );
     render(<DiscoverPage />);
     await waitFor(() =>
-      expect(screen.getByTestId('chip-done-all')).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      ),
+      expect(screen.getByTestId('chip-done-only')).toHaveAttribute('aria-pressed', 'false'),
     );
-    expect(screen.getByTestId('chip-project-all')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(screen.getByTestId('chip-done-exclude')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('chip-project-only')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('chip-project-exclude')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('filter-count-badge')).not.toBeInTheDocument();
   });
 });
 

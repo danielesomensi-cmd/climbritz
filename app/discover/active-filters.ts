@@ -1,6 +1,7 @@
 // Discover — the filters currently narrowing the results, as removable chips
 // (shown under the Filters button even when the panel is closed). Pure: each
-// item carries the Filters it leaves behind when removed.
+// item carries the Filters it leaves behind when removed. Sort is not listed:
+// it reorders, it never hides a climb (see countActiveFilters).
 
 import type { Filters } from '@/components/FilterPanel';
 import { gradeRangeLabel } from './grade-pick';
@@ -16,12 +17,6 @@ const MOVES_LABELS: Record<string, string> = {
   '6-7': '6–7 moves',
   '8-10': '8–10 moves',
   gt10: '>10 moves',
-};
-
-const SORT_LABELS: Record<string, string> = {
-  quality: 'Sort: Stars',
-  grade_asc: 'Sort: Grade ↑',
-  grade_desc: 'Sort: Grade ↓',
 };
 
 export function activeFilterItems(
@@ -80,13 +75,6 @@ export function activeFilterItems(
       id: 'moves',
       label: MOVES_LABELS[f.moves] ?? f.moves,
       remove: (x) => ({ ...x, moves: 'any' }),
-    });
-  }
-  if (f.sort !== 'popularity') {
-    items.push({
-      id: 'sort',
-      label: SORT_LABELS[f.sort] ?? `Sort: ${f.sort}`,
-      remove: (x) => ({ ...x, sort: 'popularity' }),
     });
   }
   return items;

@@ -20,6 +20,10 @@ describe('activeFilterItems', () => {
     expect(activeFilterItems({ ...CLEARED_FILTERS }, { showPersonal: true })).toEqual([]);
   });
 
+  it('never lists the sort (it is not a filter)', () => {
+    expect(activeFilterItems({ ...CLEARED_FILTERS, sort: 'grade_desc' }, { showPersonal: true })).toEqual([]);
+  });
+
   it('lists every active filter with a readable label, grade first', () => {
     const labels = activeFilterItems(ALL_ON, { showPersonal: true }).map((i) => i.label);
     expect(labels).toEqual([
@@ -32,7 +36,6 @@ describe('activeFilterItems', () => {
       '50+ ascents',
       '2★+',
       '6–7 moves',
-      'Sort: Stars',
     ]);
   });
 
@@ -54,7 +57,7 @@ describe('activeFilterItems', () => {
       const after = item.remove(ALL_ON);
       const remaining = activeFilterItems(after, { showPersonal: true }).map((i) => i.id);
       expect(remaining).not.toContain(item.id);
-      expect(remaining).toHaveLength(9);
+      expect(remaining).toHaveLength(8);
     }
   });
 

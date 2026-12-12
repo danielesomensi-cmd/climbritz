@@ -25,11 +25,13 @@ jest.mock('@/app/lib/api', () => {
   return {
     ...actual,
     searchClimbs: jest.fn(),
+    getPyramid: jest.fn(),
   };
 });
 
-import { searchClimbs } from '@/app/lib/api';
+import { getPyramid, searchClimbs } from '@/app/lib/api';
 const searchClimbsMock = searchClimbs as jest.MockedFunction<typeof searchClimbs>;
+const getPyramidMock = getPyramid as jest.MockedFunction<typeof getPyramid>;
 
 const SAMPLE_RESULTS = [
   {
@@ -63,6 +65,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   searchParamsString = '';
   window.sessionStorage.clear();
+  window.localStorage.clear();
   searchClimbsMock.mockResolvedValue(envelope(SAMPLE_RESULTS));
   mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: true });
 });
@@ -144,13 +147,20 @@ describe('DiscoverPage', () => {
     });
   });
 
-  it('shows an error message if the API rejects', async () => {
+  it('shows a readable error with Try again; the raw text stays under Details', async () => {
     searchClimbsMock.mockRejectedValueOnce(new Error('boom'));
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     render(<DiscoverPage />);
-    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'test' } });
-    await waitFor(() => {
-      expect(screen.getByTestId('results-error')).toHaveTextContent('boom');
-    });
+    const box = await screen.findByTestId('results-error');
+    expect(box).toHaveTextContent("Couldn't load climbs. Check your connection and try again.");
+    expect(box.querySelector('details')).toHaveTextContent('boom');
+    expect(box.querySelector('details')).not.toHaveAttribute('open');
+
+    searchClimbsMock.mockResolvedValueOnce(envelope(SAMPLE_RESULTS));
+    fireEvent.click(screen.getByTestId('results-retry'));
+    expect(await screen.findByText('Test Climb One')).toBeInTheDocument();
+    expect(screen.queryByTestId('results-error')).not.toBeInTheDocument();
+    consoleSpy.mockRestore();
   });
 
   it('shows the no-results message when the API returns 0 climbs', async () => {
@@ -331,14 +341,18 @@ describe('DiscoverPage', () => {
       });
     });
 
-    it('counts a non-default sort as an active filter', async () => {
+    it('a non-default sort is not counted as a filter', async () => {
       render(<DiscoverPage />);
-      fireEvent.click(screen.getByTestId('filter-toggle'));
-      fireEvent.click(screen.getByTestId('filter-sort-quality'));
-
-      await waitFor(() => {
-        expect(screen.getByTestId('filter-count-badge')).toHaveTextContent('1');
+      fireEvent.change(await screen.findByTestId('sort-select'), {
+        target: { value: 'quality' },
       });
+      await waitFor(() => {
+        expect(searchClimbsMock).toHaveBeenLastCalledWith(
+          expect.objectContaining({ sort: 'quality' }),
+        );
+      });
+      expect(screen.queryByTestId('filter-count-badge')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('active-filters')).not.toBeInTheDocument();
     });
   });
 
@@ -695,7 +709,7 @@ describe('DiscoverPage — quick grade + easy clear', () => {
     searchParamsString = '';
   });
 
-  it('Clear all resets every filter and the search in one tap, keeping the angle', async () => {
+  it('Clear all resets every filter and the search in one tap, keeping angle and sort', async () => {
     searchParamsString = 'angle=50&q=crimp&grade_min=18&grade_max=22&min_ascents=50&sort=quality';
     render(<DiscoverPage />);
     fireEvent.click(screen.getByTestId('clear-all-filters'));
@@ -708,7 +722,7 @@ describe('DiscoverPage — quick grade + easy clear', () => {
           grade_min: undefined,
           grade_max: undefined,
           min_ascents: undefined,
-          sort: 'popularity',
+          sort: 'quality',
         }),
       );
     });
@@ -754,5 +768,175 @@ describe('DiscoverPage — quick grade + easy clear', () => {
     expect(screen.queryByTestId('results-loading')).not.toBeInTheDocument();
     resolve(envelope([SAMPLE_RESULTS[1]]));
     await waitFor(() => expect(screen.queryByText('Test Climb One')).not.toBeInTheDocument());
+  });
+});
+
+describe('DiscoverPage — My grade', () => {
+  it('signed in: My grade fetches the sends and applies anchor −2 … +1', async () => {
+    getPyramidMock.mockResolvedValueOnce([
+      { grade_band: '6b+/V4', count: 3 },
+      { grade_band: '7a/V6', count: 1 },
+    ]);
+    render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('grade-mine'));
+    await waitFor(() => {
+      expect(searchClimbsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ grade_min: 17, grade_max: 20 }),
+      );
+    });
+    expect(getPyramidMock).toHaveBeenCalledWith(expect.any(String), undefined, 'send_or_better');
+    expect(screen.getByTestId('grade-mine')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('active-filter-grade')).toHaveTextContent('6a+–6c');
+
+    // A different grade tap → My grade is no longer the active range.
+    fireEvent.click(screen.getByTestId('grade-chip-22'));
+    expect(screen.getByTestId('grade-mine')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('no sends yet → a note, no grade filter', async () => {
+    getPyramidMock.mockResolvedValue([]);
+    render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('grade-mine'));
+    expect(await screen.findByText('Log a few sends to get your grade')).toBeInTheDocument();
+    expect(screen.queryByTestId('active-filter-grade')).not.toBeInTheDocument();
+  });
+
+  it('API failure → a retry note, grade untouched', async () => {
+    getPyramidMock.mockRejectedValueOnce(new Error('offline'));
+    render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('grade-mine'));
+    expect(await screen.findByText(/Couldn't load your grade/)).toBeInTheDocument();
+    expect(screen.getByTestId('grade-mine')).not.toBeDisabled();
+  });
+
+  it('a grade picked while My grade is loading wins; the late answer is dropped', async () => {
+    let resolve: (v: { grade_band: string; count: number }[]) => void = () => {};
+    getPyramidMock.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('grade-mine'));
+    await waitFor(() => expect(screen.getByTestId('grade-mine')).toBeDisabled());
+    fireEvent.click(screen.getByTestId('grade-chip-22'));
+    resolve([{ grade_band: '6b+/V4', count: 3 }]);
+    await waitFor(() => expect(screen.getByTestId('grade-mine')).not.toBeDisabled());
+    expect(screen.getByTestId('active-filter-grade')).toHaveTextContent('7a');
+    expect(screen.getByTestId('grade-mine')).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() =>
+      expect(searchClimbsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ grade_min: 22, grade_max: 22 }),
+      ),
+    );
+  });
+
+  it('stays lit after a visit to a climb and back (remount, same range)', async () => {
+    getPyramidMock.mockResolvedValueOnce([{ grade_band: '6b+/V4', count: 3 }]);
+    const { unmount } = render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('grade-mine'));
+    await waitFor(() =>
+      expect(screen.getByTestId('grade-mine')).toHaveAttribute('aria-pressed', 'true'),
+    );
+    unmount();
+    render(<DiscoverPage />);
+    expect(screen.getByTestId('grade-mine')).toHaveAttribute('aria-pressed', 'true');
+    expect(getPyramidMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('the "no sends" note goes away once the grade changes', async () => {
+    getPyramidMock.mockResolvedValue([]);
+    render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('grade-mine'));
+    expect(await screen.findByText('Log a few sends to get your grade')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('grade-chip-18'));
+    await waitFor(() =>
+      expect(screen.queryByText('Log a few sends to get your grade')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('guest: no My grade button and the login-only stats endpoint is never called', async () => {
+    mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    render(<DiscoverPage />);
+    await waitFor(() => expect(searchClimbsMock).toHaveBeenCalled());
+    expect(screen.queryByTestId('grade-mine')).not.toBeInTheDocument();
+    expect(getPyramidMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('DiscoverPage — remembered across app restarts', () => {
+  const PREFS_KEY = 'climbritz:discover:prefs';
+
+  it('a cold start (no URL, no session) restores angle, grade and sort', async () => {
+    window.localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({ angle: 30, gradeMin: 18, gradeMax: 22, sort: 'quality' }),
+    );
+    render(<DiscoverPage />);
+    await waitFor(() => {
+      expect(searchClimbsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ angle: 30, grade_min: 18, grade_max: 22, sort: 'quality' }),
+      );
+    });
+    expect(screen.getByTestId('angle-30')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('the session state (back from a climb) wins over the prefs', async () => {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify({ angle: 30, gradeMin: 18, gradeMax: 22 }));
+    window.sessionStorage.setItem(
+      'climbritz:discover:filters',
+      JSON.stringify({ query: '', angle: 50, filters: { sort: 'popularity' }, timestamp: Date.now() }),
+    );
+    render(<DiscoverPage />);
+    await waitFor(() => expect(searchClimbsMock).toHaveBeenCalled());
+    const params = searchClimbsMock.mock.calls[0][0];
+    expect(params.angle).toBe(50);
+    expect(params.grade_min).toBeUndefined();
+  });
+
+  it('an invalid stored angle falls back to the default', async () => {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify({ angle: 33 }));
+    render(<DiscoverPage />);
+    await waitFor(() => expect(searchClimbsMock).toHaveBeenCalled());
+    expect(searchClimbsMock.mock.calls[0][0].angle).toBe(40);
+  });
+
+  it('saves angle, grade and sort as they change; Clear all clears the saved grade', async () => {
+    render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('angle-45'));
+    fireEvent.click(screen.getByTestId('grade-chip-19'));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? '{}')).toEqual(
+        expect.objectContaining({ angle: 45, gradeMin: 19, gradeMax: 19, sort: 'popularity' }),
+      );
+    });
+    fireEvent.click(screen.getByTestId('clear-all-filters'));
+    await waitFor(() => {
+      const saved = JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? '{}');
+      expect(saved.gradeMin).toBeUndefined();
+      expect(saved.angle).toBe(45);
+    });
+  });
+});
+
+describe('DiscoverPage — sort next to the count', () => {
+  it('the select uses 16px text so iOS does not zoom the page on tap', async () => {
+    render(<DiscoverPage />);
+    const select = await screen.findByTestId('sort-select');
+    expect(select.className).toMatch(/\btext-base\b/);
+    expect(select.className).not.toMatch(/\btext-sm\b/);
+  });
+
+  it('offers the four orders and sends the chosen one', async () => {
+    render(<DiscoverPage />);
+    const select = (await screen.findByTestId('sort-select')) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      'popularity',
+      'quality',
+      'grade_asc',
+      'grade_desc',
+    ]);
+    fireEvent.change(select, { target: { value: 'grade_desc' } });
+    await waitFor(() => {
+      expect(searchClimbsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'grade_desc' }),
+      );
+    });
   });
 });

@@ -61,13 +61,10 @@ describe('FilterPanel', () => {
     expect(screen.queryByTestId('filter-quality-5')).not.toBeInTheDocument();
   });
 
-  it('emits all four sort options', () => {
-    const onChange = jest.fn();
-    render(<FilterPanel value={DEFAULT} onChange={onChange} expanded={true} />);
-    for (const sort of ['popularity', 'quality', 'grade_asc', 'grade_desc'] as const) {
-      fireEvent.click(screen.getByTestId(`filter-sort-${sort}`));
-      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ sort }));
-    }
+  it('has no sort section (sort lives next to the Discover result count)', () => {
+    render(<FilterPanel value={DEFAULT} onChange={() => {}} expanded={true} />);
+    expect(screen.queryByTestId('filter-sort-popularity')).not.toBeInTheDocument();
+    expect(screen.queryByText(/sort by/i)).not.toBeInTheDocument();
   });
 
   it('does not render grip-type chips or a "Coming soon" label', () => {
@@ -77,7 +74,7 @@ describe('FilterPanel', () => {
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
   });
 
-  it('reset clears all filters and resets sort to popularity', () => {
+  it('reset clears all filters but keeps the sort', () => {
     const onChange = jest.fn();
     render(
       <FilterPanel
@@ -88,7 +85,7 @@ describe('FilterPanel', () => {
     );
     fireEvent.click(screen.getByTestId('filter-reset'));
     expect(onChange).toHaveBeenCalledWith({
-      sort: 'popularity',
+      sort: 'quality',
       gradeMin: undefined,
       gradeMax: undefined,
       minAscents: undefined,
@@ -303,14 +300,14 @@ describe('countActiveFilters', () => {
     expect(countActiveFilters({ sort: 'popularity', gradeMax: 20 })).toBe(1);
   });
 
-  it('counts a non-default sort', () => {
-    expect(countActiveFilters({ sort: 'quality' })).toBe(1);
+  it('does not count a non-default sort (it reorders, never hides)', () => {
+    expect(countActiveFilters({ sort: 'quality' })).toBe(0);
   });
 
-  it('counts non-default sort alongside other active filters', () => {
+  it('ignores the sort alongside other active filters', () => {
     expect(
       countActiveFilters({ sort: 'grade_asc', gradeMin: 18, minAscents: 50 }),
-    ).toBe(3);
+    ).toBe(2);
   });
 
   it('counts a non-Any moves bucket as one active filter', () => {
@@ -324,7 +321,7 @@ describe('countActiveFilters', () => {
         gradeMin: 18,
         moves: 'gt10',
       }),
-    ).toBe(3);
+    ).toBe(2); // sort is not a filter
   });
 
   it('counts an active benchmark toggle as one active filter', () => {
@@ -339,7 +336,7 @@ describe('countActiveFilters', () => {
   it('counts benchmark alongside other filters', () => {
     expect(
       countActiveFilters({ sort: 'quality', gradeMin: 18, benchmark: true }),
-    ).toBe(3);
+    ).toBe(2); // sort is not a filter
   });
 
   it('counts an active nomatch toggle as one active filter (A029)', () => {

@@ -30,48 +30,38 @@ import Button from '@/components/ui/Button';
 import { saveFilteredList } from './filtered-list-storage';
 import { loadDiscoverFilters, saveDiscoverFilters } from './discover-filters-storage';
 import { activeFilterItems } from './active-filters';
+import { loadDiscoverPrefs, saveDiscoverPrefs } from './discover-prefs';
+import { fetchMyGradeRange, loadMyGradeRange, saveMyGradeRange } from './my-grade';
+import type { GradeRange } from './grade-pick';
 
 const ANGLES = [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70];
 const DEFAULT_ANGLE = 40;
 
-// A021.4 — chip row used twice (Done + Project). Each chip has the
-// same tri-state vocabulary; only labels and testids vary. Inline as a
-// helper since it's local to this page.
-const CHIP_OPTIONS: Array<{ value: 'all' | 'only' | 'exclude'; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'only', label: 'Only' },
-  { value: 'exclude', label: 'Exclude' },
+// A021.4 Done / Project filters — one row of four toggles (was two rows of
+// All / Only / Exclude, ~100pt above the list). Each pair shares a field:
+// tapping a chip sets that value, tapping it again puts the field back to
+// 'all'. Most-used first; the row scrolls sideways on a narrow phone.
+type TriState = 'all' | 'only' | 'exclude';
+const PERSONAL_TOGGLES: Array<{
+  field: 'doneFilter' | 'projectFilter';
+  value: Exclude<TriState, 'all'>;
+  label: string;
+  testid: string;
+}> = [
+  { field: 'doneFilter', value: 'exclude', label: 'Hide done', testid: 'chip-done-exclude' },
+  { field: 'projectFilter', value: 'only', label: 'Projects only', testid: 'chip-project-only' },
+  { field: 'doneFilter', value: 'only', label: 'Done only', testid: 'chip-done-only' },
+  { field: 'projectFilter', value: 'exclude', label: 'Hide projects', testid: 'chip-project-exclude' },
 ];
 
-interface ChipRowProps {
-  label: string;
-  testidPrefix: string;
-  value: 'all' | 'only' | 'exclude';
-  onChange: (value: 'all' | 'only' | 'exclude') => void;
-}
+// Sort sits next to the result count (it reorders, it doesn't filter).
+const SORT_OPTIONS: Array<{ value: SortField; label: string }> = [
+  { value: 'popularity', label: 'Most climbed' },
+  { value: 'quality', label: 'Top rated' },
+  { value: 'grade_asc', label: 'Easiest first' },
+  { value: 'grade_desc', label: 'Hardest first' },
+];
 
-function ChipRow({ label, testidPrefix, value, onChange }: ChipRowProps) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wide shrink-0 w-16">
-        {label}
-      </span>
-      <div className="flex gap-2 flex-1">
-        {CHIP_OPTIONS.map((opt) => (
-          <Chip
-            key={opt.value}
-            data-testid={`${testidPrefix}-${opt.value}`}
-            selected={value === opt.value}
-            onClick={() => onChange(opt.value)}
-            className="flex-1 px-2"
-          >
-            {opt.label}
-          </Chip>
-        ))}
-      </div>
-    </div>
-  );
-}
 const SORT_VALUES: SortField[] = ['popularity', 'quality', 'grade_asc', 'grade_desc'];
 const MOVES_VALUES: MovesFilter[] = ['any', 'le5', '6-7', '8-10', 'gt10'];
 const DONE_VALUES: DoneFilter[] = ['all', 'only', 'exclude'];
@@ -144,17 +134,16 @@ function resolveInitialState(
   if (stored) {
     return { query: stored.query, angle: stored.angle, filters: stored.filters };
   }
+  // Cold start (new app session): angle, grade and sort from last time.
+  const prefs = loadDiscoverPrefs();
   return {
     query: '',
-    angle: DEFAULT_ANGLE,
+    angle: prefs?.angle !== undefined && ANGLES.includes(prefs.angle) ? prefs.angle : DEFAULT_ANGLE,
     filters: {
-      sort: 'popularity',
-      moves: 'any',
-      benchmark: false,
-      nomatch: false,
-      myProblems: false,
-      doneFilter: 'all',
-      projectFilter: 'all',
+      ...CLEARED_FILTERS,
+      gradeMin: prefs?.gradeMin,
+      gradeMax: prefs?.gradeMax,
+      sort: prefs?.sort ?? 'popularity',
     },
   };
 }
@@ -191,6 +180,19 @@ function DiscoverPageInner() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+  // "My grade": the range last picked from the user's sends (to show the
+  // button as active while it is in use), the fetch flag and a one-off note.
+  // Kept for the tab session so the button is still lit after a visit to a
+  // climb and back (the page remounts).
+  const [myRange, setMyRange] = useState<Required<GradeRange> | null>(() => loadMyGradeRange());
+  const [myGradeLoading, setMyGradeLoading] = useState(false);
+  const [gradeNote, setGradeNote] = useState<string | null>(null);
+  // Bumped when My grade applies a range, so the strip scrolls it into view
+  // (manual taps never move the strip).
+  const [gradeReveal, setGradeReveal] = useState(0);
+  // Live filters for the async My grade callback (a closure would be stale).
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
 
   const activeFilterCount = countActiveFilters(
     isSignedIn
@@ -199,11 +201,49 @@ function DiscoverPageInner() {
   );
   const activeItems = activeFilterItems(filters, { showPersonal: !!isSignedIn });
 
-  // Everything back to default except the angle (the board you are on).
+  // Every filter + the search back to default. The angle (the board you
+  // are on) and the sort (a preference) stay.
   const clearAll = () => {
     setQuery('');
-    setFilters({ ...CLEARED_FILTERS });
+    setFilters({ ...CLEARED_FILTERS, sort: filters.sort });
+    setGradeNote(null);
   };
+
+  const setGrade = (r: GradeRange) => {
+    setGradeNote(null);
+    setFilters({ ...filters, ...r });
+  };
+
+  const pickMyGrade = async () => {
+    // Slow gym signal: if the climber picks a grade (or Any / Clear all)
+    // while this loads, their choice wins and the late answer is dropped.
+    const atTap = { gradeMin: filters.gradeMin, gradeMax: filters.gradeMax };
+    const unchanged = () =>
+      filtersRef.current.gradeMin === atTap.gradeMin &&
+      filtersRef.current.gradeMax === atTap.gradeMax;
+    setMyGradeLoading(true);
+    setGradeNote(null);
+    try {
+      const range = await fetchMyGradeRange();
+      if (!unchanged()) return;
+      if (!range) {
+        setGradeNote('Log a few sends to get your grade');
+        return;
+      }
+      setMyRange(range);
+      saveMyGradeRange(range);
+      setFilters((f) => ({ ...f, ...range }));
+      setGradeReveal((n) => n + 1);
+    } catch {
+      if (unchanged()) setGradeNote("Couldn't load your grade — try again");
+    } finally {
+      setMyGradeLoading(false);
+    }
+  };
+  const myGradeActive =
+    myRange !== null &&
+    filters.gradeMin === myRange.gradeMin &&
+    filters.gradeMax === myRange.gradeMax;
 
   // Sync URL params (shareable filter state).
   useEffect(() => {
@@ -235,6 +275,22 @@ function DiscoverPageInner() {
     saveDiscoverFilters({ query, angle, filters });
   }, [query, angle, filters]);
 
+  // A My grade note is about the grade as it was: any later grade change
+  // (strip, chip ×, Clear all) retires it.
+  useEffect(() => {
+    setGradeNote(null);
+  }, [filters.gradeMin, filters.gradeMax]);
+
+  // Survives an app restart (sessionStorage above does not): see discover-prefs.
+  useEffect(() => {
+    saveDiscoverPrefs({
+      angle,
+      gradeMin: filters.gradeMin,
+      gradeMax: filters.gradeMax,
+      sort: filters.sort,
+    });
+  }, [angle, filters.gradeMin, filters.gradeMax, filters.sort]);
+
   // Debounced search. B012: query is now optional — when it's empty we
   // still fetch using the active filters (browse-by-filter mode).
   // B020: backend defaults to limit=500 (hard cap) and returns
@@ -264,7 +320,10 @@ function DiscoverPageInner() {
       setResults(res.climbs);
       setTotalCount(res.total_count);
     } catch (e) {
+      // The raw text (API base + error) stays reachable under "Details" for
+      // field debugging; the climber reads the sentence above it.
       const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      console.error('[discover] search failed', msg);
       setError(`[API_BASE=${API_BASE}] ${msg}`);
       setResults([]);
       setTotalCount(0);
@@ -341,7 +400,14 @@ function DiscoverPageInner() {
           <GradeQuickPicker
             gradeMin={filters.gradeMin}
             gradeMax={filters.gradeMax}
-            onChange={(r) => setFilters({ ...filters, ...r })}
+            onChange={setGrade}
+            note={gradeNote}
+            revealKey={gradeReveal}
+            myGrade={
+              isSignedIn
+                ? { onPick: pickMyGrade, loading: myGradeLoading, active: myGradeActive }
+                : undefined
+            }
           />
 
           {/* Search input, with a one-tap clear */}
@@ -372,21 +438,27 @@ function DiscoverPageInner() {
               Each row is "label : [All] [Only] [Exclude]". Active
               non-All values contribute to the Filters badge count. */}
           {isSignedIn ? (
-            <div data-testid="chip-filters" className="space-y-2">
-              <ChipRow
-                label="Done"
-                testidPrefix="chip-done"
-                value={filters.doneFilter ?? 'all'}
-                onChange={(v) => setFilters({ ...filters, doneFilter: v as DoneFilter })}
-              />
-              <ChipRow
-                label="Project"
-                testidPrefix="chip-project"
-                value={filters.projectFilter ?? 'all'}
-                onChange={(v) =>
-                  setFilters({ ...filters, projectFilter: v as ProjectFilter })
-                }
-              />
+            <div
+              data-testid="chip-filters"
+              role="group"
+              aria-label="Done and project filters"
+              className={`-mx-4 flex gap-2 overflow-x-auto px-4 ${HIDE_SCROLLBAR}`}
+            >
+              {PERSONAL_TOGGLES.map((t) => {
+                const current: TriState = filters[t.field] ?? 'all';
+                const on = current === t.value;
+                return (
+                  <Chip
+                    key={t.testid}
+                    data-testid={t.testid}
+                    selected={on}
+                    onClick={() => setFilters({ ...filters, [t.field]: on ? 'all' : t.value })}
+                    className="shrink-0"
+                  >
+                    {t.label}
+                  </Chip>
+                );
+              })}
             </div>
           ) : (
             <button
@@ -511,26 +583,66 @@ function DiscoverPageInner() {
           )}
 
           {!error && results.length > 0 && (
-            <p
-              data-testid="results-count"
-              className={`text-sm text-zinc-400 ${loading ? 'opacity-60' : ''}`}
-            >
-              {totalCount.toLocaleString('en-US')} {totalCount === 1 ? 'climb' : 'climbs'}
-              {/* B020: the list is capped (500); say so on the same line
-                  instead of a separate banner repeating the count. */}
-              {totalCount > results.length && (
-                <span data-testid="results-overflow-banner">
-                  {' '}
-                  · showing the first {results.length.toLocaleString('en-US')} — narrow the
-                  filters for the rest
+            <div className="flex items-center justify-between gap-3">
+              <p
+                data-testid="results-count"
+                className={`min-w-0 text-sm text-zinc-400 ${loading ? 'opacity-60' : ''}`}
+              >
+                {totalCount.toLocaleString('en-US')} {totalCount === 1 ? 'climb' : 'climbs'}
+                {/* B020: the list is capped (500); say so on the same line
+                    instead of a separate banner repeating the count. */}
+                {totalCount > results.length && (
+                  <span data-testid="results-overflow-banner">
+                    {' '}
+                    · showing the first {results.length.toLocaleString('en-US')} — narrow the
+                    filters for the rest
+                  </span>
+                )}
+              </p>
+              <label className="relative inline-flex min-h-[44px] shrink-0 items-center gap-1 text-sm text-zinc-400">
+                <span className="sr-only">Sort climbs</span>
+              {/* text-base (16px): iOS WKWebView zooms the page on focus of a
+                  form control under 16px and doesn't zoom back out. */}
+                <select
+                  data-testid="sort-select"
+                  value={filters.sort}
+                  onChange={(e) => setFilters({ ...filters, sort: e.target.value as SortField })}
+                  className="min-h-[44px] appearance-none rounded-pill border border-border-strong bg-surface-overlay py-1.5 pl-3 pr-8 text-base text-text-secondary focus:outline-none focus:border-orange-500"
+                >
+                  {SORT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <span aria-hidden className="pointer-events-none absolute right-3 text-xs">
+                  ▾
                 </span>
-              )}
-            </p>
+              </label>
+            </div>
           )}
 
           {error && (
-            <div className="py-4 px-3 bg-red-950 border border-red-700 rounded-lg text-red-300 text-xs font-mono break-all" data-testid="results-error">
-              {error}
+            <div
+              role="alert"
+              data-testid="results-error"
+              className="space-y-3 rounded-lg border border-red-700 bg-red-950 px-4 py-4 text-red-200"
+            >
+              <p className="text-sm font-semibold">
+                Couldn&apos;t load climbs. Check your connection and try again.
+              </p>
+              <Button
+                variant="secondary"
+                data-testid="results-retry"
+                loading={loading}
+                onClick={() => void runSearch()}
+              >
+                Try again
+              </Button>
+              <details className="text-xs text-red-300/80">
+                <summary className="min-h-[44px] cursor-pointer py-2">Details</summary>
+                <p className="break-all font-mono">{error}</p>
+              </details>
             </div>
           )}
 

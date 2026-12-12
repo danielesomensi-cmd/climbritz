@@ -23,6 +23,9 @@ export interface Filters {
    *  (my_problems=only). Off (default) = include: BoardLib results plus
    *  mine prepended with the MY badge. */
   myProblems?: boolean;
+  /** Chosen next to the result count on /discover (not in this panel) and
+   *  not counted / cleared as a filter — it reorders, never hides. Kept in
+   *  this object so URL / sessionStorage keep a single source of truth. */
   sort: SortField;
   /** A021.4 — tri-state chip filters surfaced ABOVE this panel on
    *  /discover, not inside it. The panel doesn't render UI for them
@@ -49,13 +52,6 @@ const ASCENT_PRESETS: Array<{ label: string; value: number | undefined }> = [
   { label: '500+', value: 500 },
 ];
 
-const SORT_OPTIONS: Array<{ label: string; value: SortField }> = [
-  { label: 'Popularity', value: 'popularity' },
-  { label: 'Stars', value: 'quality' },
-  { label: 'Grade ↑', value: 'grade_asc' },
-  { label: 'Grade ↓', value: 'grade_desc' },
-];
-
 // A019 — move-count buckets. "any" is the default; the others are
 // (cyan_holds + 2): le5 = ≤5, 6-7 = 6 or 7, 8-10 = 8 to 10, gt10 = >10.
 const MOVES_OPTIONS: Array<{ label: string; value: MovesFilter }> = [
@@ -66,7 +62,8 @@ const MOVES_OPTIONS: Array<{ label: string; value: MovesFilter }> = [
   { label: '>10', value: 'gt10' },
 ];
 
-/** Every filter at its default — "Clear filters" and the Discover empty state. */
+/** Every filter at its default. Clearing keeps the current `sort` (a
+ *  preference, not a filter): spread this, then put the sort back. */
 export const CLEARED_FILTERS: Filters = {
   sort: 'popularity',
   gradeMin: undefined,
@@ -81,6 +78,8 @@ export const CLEARED_FILTERS: Filters = {
   projectFilter: 'all',
 };
 
+/** Filters narrowing the results — the badge number. Sort is not one of
+ *  them: it reorders, it never hides a climb. */
 export function countActiveFilters(value: Filters): number {
   return (
     // A grade range is one filter (one chip, one tap to remove), not two.
@@ -91,7 +90,6 @@ export function countActiveFilters(value: Filters): number {
     (value.benchmark ? 1 : 0) +
     (value.nomatch ? 1 : 0) +
     (value.myProblems ? 1 : 0) +
-    (value.sort !== 'popularity' ? 1 : 0) +
     (value.doneFilter !== undefined && value.doneFilter !== 'all' ? 1 : 0) +
     (value.projectFilter !== undefined && value.projectFilter !== 'all' ? 1 : 0)
   );
@@ -105,7 +103,7 @@ export default function FilterPanel({
 }: FilterPanelProps) {
   const activeCount = countActiveFilters(value);
 
-  const reset = () => onChange({ ...CLEARED_FILTERS });
+  const reset = () => onChange({ ...CLEARED_FILTERS, sort: value.sort });
 
   if (!expanded) return null;
 
@@ -216,25 +214,6 @@ export default function FilterPanel({
               </Chip>
             );
           })}
-        </div>
-      </div>
-
-      {/* Sort */}
-      <div>
-        <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">
-          Sort by
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          {SORT_OPTIONS.map((o) => (
-            <Chip
-              key={o.value}
-              data-testid={`filter-sort-${o.value}`}
-              selected={value.sort === o.value}
-              onClick={() => onChange({ ...value, sort: o.value })}
-            >
-              {o.label}
-            </Chip>
-          ))}
         </div>
       </div>
 
