@@ -135,12 +135,11 @@ describe('DiscoverPage', () => {
     await waitFor(() => expect(searchClimbsMock).toHaveBeenCalled());
     searchClimbsMock.mockClear();
 
-    fireEvent.click(screen.getByTestId('filter-toggle'));
-    fireEvent.change(screen.getByTestId('filter-grade-min'), { target: { value: '18' } });
+    fireEvent.click(screen.getByTestId('grade-chip-18'));
 
     await waitFor(() => {
       expect(searchClimbsMock).toHaveBeenCalledWith(
-        expect.objectContaining({ grade_min: 18 }),
+        expect.objectContaining({ grade_min: 18, grade_max: 18 }),
       );
     });
   });
@@ -312,8 +311,7 @@ describe('DiscoverPage', () => {
 
     it('switches to orange bg and shows count=1 when one filter is active', async () => {
       render(<DiscoverPage />);
-      fireEvent.click(screen.getByTestId('filter-toggle'));
-      fireEvent.change(screen.getByTestId('filter-grade-min'), { target: { value: '18' } });
+      fireEvent.click(screen.getByTestId('grade-chip-18'));
 
       await waitFor(() => {
         const btn = screen.getByTestId('filter-toggle');
@@ -324,8 +322,8 @@ describe('DiscoverPage', () => {
 
     it('shows count=2 when two filters are active', async () => {
       render(<DiscoverPage />);
+      fireEvent.click(screen.getByTestId('grade-chip-18'));
       fireEvent.click(screen.getByTestId('filter-toggle'));
-      fireEvent.change(screen.getByTestId('filter-grade-min'), { target: { value: '18' } });
       fireEvent.click(screen.getByTestId('filter-ascents-50+'));
 
       await waitFor(() => {
@@ -657,5 +655,103 @@ describe('DiscoverPage', () => {
         screen.queryByRole('heading', { level: 1, name: 'Discover' }),
       ).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('DiscoverPage — quick grade + easy clear', () => {
+  it('the grade strip is visible without opening the Filters panel', () => {
+    render(<DiscoverPage />);
+    expect(screen.getByTestId('grade-quick-picker')).toBeInTheDocument();
+    expect(screen.queryByTestId('filter-panel')).not.toBeInTheDocument();
+  });
+
+  it('two taps on the strip search a grade range', async () => {
+    render(<DiscoverPage />);
+    await waitFor(() => expect(searchClimbsMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('grade-chip-19'));
+    fireEvent.click(screen.getByTestId('grade-chip-22'));
+    await waitFor(() => {
+      expect(searchClimbsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ grade_min: 19, grade_max: 22 }),
+      );
+    });
+    expect(screen.getByTestId('filter-count-badge')).toHaveTextContent('1');
+    expect(screen.getByTestId('active-filter-grade')).toHaveTextContent('6b+–7a');
+  });
+
+  it('active filters show as chips with the panel closed; tapping one removes only it', async () => {
+    searchParamsString = 'angle=40&grade_min=18&grade_max=18&benchmark=true';
+    render(<DiscoverPage />);
+    expect(screen.getByTestId('active-filter-grade')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('active-filter-benchmark'));
+    await waitFor(() => {
+      expect(searchClimbsMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ benchmark: false, grade_min: 18 }),
+      );
+    });
+    expect(screen.queryByTestId('active-filter-benchmark')).not.toBeInTheDocument();
+    expect(screen.getByTestId('active-filter-grade')).toBeInTheDocument();
+    searchParamsString = '';
+  });
+
+  it('Clear all resets every filter and the search in one tap, keeping the angle', async () => {
+    searchParamsString = 'angle=50&q=crimp&grade_min=18&grade_max=22&min_ascents=50&sort=quality';
+    render(<DiscoverPage />);
+    fireEvent.click(screen.getByTestId('clear-all-filters'));
+    await waitFor(() => {
+      const last = searchClimbsMock.mock.calls[searchClimbsMock.mock.calls.length - 1][0];
+      expect(last).toEqual(
+        expect.objectContaining({
+          angle: 50,
+          q: undefined,
+          grade_min: undefined,
+          grade_max: undefined,
+          min_ascents: undefined,
+          sort: 'popularity',
+        }),
+      );
+    });
+    expect(screen.queryByTestId('active-filters')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('filter-count-badge')).not.toBeInTheDocument();
+    expect((screen.getByTestId('search-input') as HTMLInputElement).value).toBe('');
+    searchParamsString = '';
+  });
+
+  it('no active-filter row when nothing is filtered', () => {
+    render(<DiscoverPage />);
+    expect(screen.queryByTestId('active-filters')).not.toBeInTheDocument();
+  });
+
+  it('the search box has a one-tap clear', () => {
+    render(<DiscoverPage />);
+    expect(screen.queryByTestId('search-clear')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'moon' } });
+    fireEvent.click(screen.getByTestId('search-clear'));
+    expect((screen.getByTestId('search-input') as HTMLInputElement).value).toBe('');
+  });
+
+  it('shows the total number of matching climbs', async () => {
+    searchClimbsMock.mockResolvedValue(envelope(SAMPLE_RESULTS, 1234));
+    render(<DiscoverPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('results-count')).toHaveTextContent('1,234 climbs');
+    });
+  });
+
+  it('keeps the previous results on screen while a new search loads', async () => {
+    render(<DiscoverPage />);
+    await screen.findByText('Test Climb One');
+    let resolve: (v: ReturnType<typeof envelope>) => void = () => {};
+    searchClimbsMock.mockImplementationOnce(
+      () => new Promise((r) => { resolve = r; }),
+    );
+    fireEvent.click(screen.getByTestId('grade-chip-18'));
+    await waitFor(() =>
+      expect(screen.getByTestId('results-list')).toHaveAttribute('aria-busy', 'true'),
+    );
+    expect(screen.getByText('Test Climb One')).toBeInTheDocument();
+    expect(screen.queryByTestId('results-loading')).not.toBeInTheDocument();
+    resolve(envelope([SAMPLE_RESULTS[1]]));
+    await waitFor(() => expect(screen.queryByText('Test Climb One')).not.toBeInTheDocument());
   });
 });

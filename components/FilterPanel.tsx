@@ -1,7 +1,6 @@
 'use client';
 
 import type { DoneFilter, MovesFilter, ProjectFilter, SortField } from '@/app/lib/api';
-import { GRADES } from '@/app/lib/grades';
 import Chip from '@/components/ui/Chip';
 import Card from '@/components/ui/Card';
 
@@ -84,8 +83,8 @@ export const CLEARED_FILTERS: Filters = {
 
 export function countActiveFilters(value: Filters): number {
   return (
-    (value.gradeMin !== undefined ? 1 : 0) +
-    (value.gradeMax !== undefined ? 1 : 0) +
+    // A grade range is one filter (one chip, one tap to remove), not two.
+    (value.gradeMin !== undefined || value.gradeMax !== undefined ? 1 : 0) +
     (value.minAscents !== undefined ? 1 : 0) +
     (value.minQuality !== undefined ? 1 : 0) +
     (value.moves !== undefined && value.moves !== 'any' ? 1 : 0) +
@@ -115,95 +114,40 @@ export default function FilterPanel({
       data-testid="filter-panel"
       className="p-4 space-y-5"
     >
-      {/* Benchmarks (A022) — single boolean toggle. Angle-specific:
-          shows only climbs benchmarked at the currently selected angle. */}
+      {/* One "Show" row for the three on/off toggles (was three labelled
+          sections). Benchmarks (A022) are angle-specific; No matching (A029)
+          is a climb-level setter rule; My problems (A030): off = BoardLib +
+          mine prepended with the MY badge, on = only the user's saved
+          problems. The grade moved out of this panel to the always-visible
+          strip on /discover (GradeQuickPicker). */}
       <div>
         <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">
-          Benchmarks
+          Show
         </label>
-        <Chip
-          data-testid="filter-benchmark"
-          selected={!!value.benchmark}
-          onClick={() => onChange({ ...value, benchmark: !value.benchmark })}
-        >
-          Benchmarks only
-        </Chip>
-      </div>
-
-      {/* Matching (A029) — single boolean toggle on climbs.is_nomatch.
-          Climb-level setter rule, not angle-specific. */}
-      <div>
-        <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">
-          Matching
-        </label>
-        <Chip
-          data-testid="filter-nomatch"
-          selected={!!value.nomatch}
-          onClick={() => onChange({ ...value, nomatch: !value.nomatch })}
-        >
-          No matching only
-        </Chip>
-      </div>
-
-      {/* My Problems (A030) — off (default) = BoardLib + mine prepended
-          with the MY badge; on = only the user's saved problems. */}
-      {showPersonal && (
-      <div>
-        <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">
-          My Problems
-        </label>
-        <Chip
-          data-testid="filter-my-problems"
-          selected={!!value.myProblems}
-          onClick={() => onChange({ ...value, myProblems: !value.myProblems })}
-        >
-          My problems only
-        </Chip>
-      </div>
-      )}
-
-      {/* Grade range */}
-      <div>
-        <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">
-          Grade range
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <select
-            data-testid="filter-grade-min"
-            value={value.gradeMin ?? ''}
-            onChange={(e) =>
-              onChange({
-                ...value,
-                gradeMin: e.target.value ? Number(e.target.value) : undefined,
-              })
-            }
-            className="min-h-[48px] w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-3 text-base text-white focus:outline-none focus:border-orange-500"
+        <div className="flex flex-wrap gap-2">
+          <Chip
+            data-testid="filter-benchmark"
+            selected={!!value.benchmark}
+            onClick={() => onChange({ ...value, benchmark: !value.benchmark })}
           >
-            <option value="">Min</option>
-            {GRADES.map((g) => (
-              <option key={g.difficulty} value={g.difficulty}>
-                {g.font} / {g.v}
-              </option>
-            ))}
-          </select>
-          <select
-            data-testid="filter-grade-max"
-            value={value.gradeMax ?? ''}
-            onChange={(e) =>
-              onChange({
-                ...value,
-                gradeMax: e.target.value ? Number(e.target.value) : undefined,
-              })
-            }
-            className="min-h-[48px] w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-3 text-base text-white focus:outline-none focus:border-orange-500"
+            Benchmarks only
+          </Chip>
+          <Chip
+            data-testid="filter-nomatch"
+            selected={!!value.nomatch}
+            onClick={() => onChange({ ...value, nomatch: !value.nomatch })}
           >
-            <option value="">Max</option>
-            {GRADES.map((g) => (
-              <option key={g.difficulty} value={g.difficulty}>
-                {g.font} / {g.v}
-              </option>
-            ))}
-          </select>
+            No matching only
+          </Chip>
+          {showPersonal && (
+            <Chip
+              data-testid="filter-my-problems"
+              selected={!!value.myProblems}
+              onClick={() => onChange({ ...value, myProblems: !value.myProblems })}
+            >
+              My problems only
+            </Chip>
+          )}
         </div>
       </div>
 
@@ -299,7 +243,7 @@ export default function FilterPanel({
           type="button"
           data-testid="filter-reset"
           onClick={reset}
-          className="inline-flex min-h-[44px] items-center touch-manipulation text-sm text-zinc-400 hover:text-orange-400"
+          className="inline-flex min-h-[44px] items-center touch-manipulation text-sm font-semibold text-orange-400 hover:text-orange-300"
         >
           Clear filters
         </button>

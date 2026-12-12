@@ -8,21 +8,19 @@ describe('FilterPanel', () => {
   it('renders nothing when expanded=false', () => {
     render(<FilterPanel value={DEFAULT} onChange={() => {}} expanded={false} />);
     expect(screen.queryByTestId('filter-panel')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('filter-grade-min')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('filter-benchmark')).not.toBeInTheDocument();
   });
 
   it('renders its content when expanded=true', () => {
     render(<FilterPanel value={DEFAULT} onChange={() => {}} expanded={true} />);
     expect(screen.getByTestId('filter-panel')).toBeInTheDocument();
-    expect(screen.getByTestId('filter-grade-min')).toBeInTheDocument();
-    expect(screen.getByTestId('filter-grade-max')).toBeInTheDocument();
+    expect(screen.getByTestId('filter-benchmark')).toBeInTheDocument();
   });
 
-  it('calls onChange with gradeMin when selected', () => {
-    const onChange = jest.fn();
-    render(<FilterPanel value={DEFAULT} onChange={onChange} expanded={true} />);
-    fireEvent.change(screen.getByTestId('filter-grade-min'), { target: { value: '18' } });
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ gradeMin: 18 }));
+  it('no longer carries the grade selects (grade lives in the Discover strip)', () => {
+    render(<FilterPanel value={DEFAULT} onChange={() => {}} expanded={true} />);
+    expect(screen.queryByTestId('filter-grade-min')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('filter-grade-max')).not.toBeInTheDocument();
   });
 
   it('toggles ascent preset on click', () => {
@@ -289,16 +287,20 @@ describe('countActiveFilters', () => {
     expect(countActiveFilters({ sort: 'popularity', moves: 'any' })).toBe(0);
   });
 
-  it('counts each non-default field', () => {
+  it('counts each non-default field, a grade range as one', () => {
     expect(
       countActiveFilters({
         sort: 'popularity',
         gradeMin: 18,
         gradeMax: 24,
         minAscents: 50,
-        minQuality: 4,
+        minQuality: 3,
       }),
-    ).toBe(4);
+    ).toBe(3);
+  });
+
+  it('counts an open-ended grade bound as one filter', () => {
+    expect(countActiveFilters({ sort: 'popularity', gradeMax: 20 })).toBe(1);
   });
 
   it('counts a non-default sort', () => {

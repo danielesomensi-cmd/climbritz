@@ -18,6 +18,7 @@ import FilterPanel, {
   countActiveFilters,
   type Filters,
 } from '@/components/FilterPanel';
+import GradeQuickPicker from '@/components/GradeQuickPicker';
 import BottomNav from '@/components/BottomNav';
 import AuthGuard from '@/components/AuthGuard';
 import { useGoToSignIn } from '@/components/SignInPrompt';
@@ -28,6 +29,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import Button from '@/components/ui/Button';
 import { saveFilteredList } from './filtered-list-storage';
 import { loadDiscoverFilters, saveDiscoverFilters } from './discover-filters-storage';
+import { activeFilterItems } from './active-filters';
 
 const ANGLES = [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70];
 const DEFAULT_ANGLE = 40;
@@ -195,6 +197,13 @@ function DiscoverPageInner() {
       ? filters
       : { ...filters, myProblems: false, doneFilter: 'all', projectFilter: 'all' },
   );
+  const activeItems = activeFilterItems(filters, { showPersonal: !!isSignedIn });
+
+  // Everything back to default except the angle (the board you are on).
+  const clearAll = () => {
+    setQuery('');
+    setFilters({ ...CLEARED_FILTERS });
+  };
 
   // Sync URL params (shareable filter state).
   useEffect(() => {
@@ -326,15 +335,38 @@ function DiscoverPageInner() {
 
       <main className="max-w-2xl mx-auto px-4 pt-4 pb-6 space-y-4">
         <div className="space-y-3">
-          {/* Search input */}
-          <input
-            type="text"
-            data-testid="search-input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search climbs by name…"
-            className="w-full min-h-[48px] px-4 py-3 rounded-lg bg-zinc-900 border border-zinc-800 text-base text-white placeholder-zinc-500 focus:outline-none focus:border-orange-500"
+          {/* Grade first: it is the filter that changes at the wall, so it is
+              always visible and one tap (two for a range) instead of living
+              in two <select>s inside the collapsed panel. */}
+          <GradeQuickPicker
+            gradeMin={filters.gradeMin}
+            gradeMax={filters.gradeMax}
+            onChange={(r) => setFilters({ ...filters, ...r })}
           />
+
+          {/* Search input, with a one-tap clear */}
+          <div className="relative">
+            <input
+              type="text"
+              enterKeyHint="search"
+              data-testid="search-input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search climbs by name…"
+              className="w-full min-h-[48px] pl-4 pr-12 py-3 rounded-lg bg-zinc-900 border border-zinc-800 text-base text-white placeholder-zinc-500 focus:outline-none focus:border-orange-500"
+            />
+            {query !== '' && (
+              <button
+                type="button"
+                data-testid="search-clear"
+                aria-label="Clear search"
+                onClick={() => setQuery('')}
+                className="absolute right-0 top-0 flex h-full min-w-[48px] items-center justify-center touch-manipulation text-xl leading-none text-zinc-400 hover:text-orange-400"
+              >
+                <span aria-hidden>×</span>
+              </button>
+            )}
+          </div>
 
           {/* A021.4 — tri-state chip filters above the Filters button.
               Each row is "label : [All] [Only] [Exclude]". Active
@@ -424,6 +456,36 @@ function DiscoverPageInner() {
               <polyline points="6 9 12 15 18 9" />
             </svg>
           </button>
+
+          {/* What is narrowing the list right now, readable with the panel
+              closed: tap a chip to drop that filter, Clear all for a reset. */}
+          {activeItems.length > 0 && (
+            <div data-testid="active-filters" className="flex flex-wrap items-center gap-2">
+              {activeItems.map((item) => (
+                <Chip
+                  key={item.id}
+                  selected
+                  data-testid={`active-filter-${item.id}`}
+                  aria-label={`Remove filter ${item.label}`}
+                  onClick={() => setFilters(item.remove(filters))}
+                  className="gap-1.5 pr-2.5"
+                >
+                  {item.label}
+                  <span aria-hidden className="text-base leading-none opacity-70">
+                    ×
+                  </span>
+                </Chip>
+              ))}
+              <button
+                type="button"
+                data-testid="clear-all-filters"
+                onClick={clearAll}
+                className="inline-flex min-h-[44px] items-center px-2 touch-manipulation text-sm font-semibold text-orange-400 hover:text-orange-300"
+              >
+                Clear all
+              </button>
+            </div>
+          )}
         </div>
 
         {/* empty:hidden — the collapsed panel renders nothing; without it the
@@ -438,11 +500,23 @@ function DiscoverPageInner() {
         </div>
 
         {/* Results */}
-        <div data-testid="results-list" className="space-y-2">
-          {loading && (
+        <div data-testid="results-list" className="space-y-2" aria-busy={loading}>
+          {/* Spinner only on a cold load. On a filter change the previous
+              list stays (dimmed) until the new one lands, so tapping grades
+              quickly doesn't flash the whole screen to a spinner each time. */}
+          {loading && results.length === 0 && (
             <div data-testid="results-loading">
               <LoadingState />
             </div>
+          )}
+
+          {!error && results.length > 0 && (
+            <p
+              data-testid="results-count"
+              className={`text-sm text-zinc-400 ${loading ? 'opacity-60' : ''}`}
+            >
+              {totalCount.toLocaleString('en-US')} {totalCount === 1 ? 'climb' : 'climbs'}
+            </p>
           )}
 
           {error && (
@@ -461,10 +535,7 @@ function DiscoverPageInner() {
                     <Button
                       variant="secondary"
                       data-testid="empty-clear-filters"
-                      onClick={() => {
-                        setQuery('');
-                        setFilters({ ...CLEARED_FILTERS });
-                      }}
+                      onClick={clearAll}
                     >
                       Clear search and filters
                     </Button>
@@ -484,8 +555,16 @@ function DiscoverPageInner() {
             </div>
           )}
 
-          {!loading &&
-            results.map((c) => <ClimbCard key={`${c.uuid}-${c.angle}`} climb={c} />)}
+          {results.length > 0 && (
+            <div
+              data-testid="results-cards"
+              className={`space-y-2 transition-opacity ${loading ? 'opacity-50' : ''}`}
+            >
+              {results.map((c) => (
+                <ClimbCard key={`${c.uuid}-${c.angle}`} climb={c} />
+              ))}
+            </div>
+          )}
         </div>
       </main>
 
