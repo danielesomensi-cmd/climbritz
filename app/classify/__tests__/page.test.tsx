@@ -34,6 +34,14 @@ jest.mock('@/app/data/hold_suggestions.json', () => ({
   },
 }));
 
+// HC-VERIFY: the by-type panel embeds the BLE controls — stub them (no BleProvider here).
+jest.mock('@/components/ClimbBleControls', () => ({
+  __esModule: true,
+  default: ({ ledCommands }: { ledCommands: unknown[] }) => (
+    <div data-testid="ble-stub">{ledCommands.length} leds</div>
+  ),
+}));
+
 import ClassifyPage from '../page';
 import {
   listClassifications,
@@ -486,5 +494,76 @@ describe('HC-REVIEW — AI suggestion review', () => {
     render(<ClassifyPage />);
     await waitFor(() => expect(screen.getByTestId('progress-text')).toHaveTextContent('2 /'));
     expect(screen.queryByTestId('btn-review')).not.toBeInTheDocument();
+  });
+});
+
+
+describe('HC-VERIFY — confirm by type', () => {
+  beforeEach(() => {
+    localStorageMock.clear();
+    (listClassifications as jest.Mock).mockResolvedValue([]);
+  });
+
+  it('lists the types with their counts and opens one', () => {
+    render(<ClassifyPage />);
+    fireEvent.click(screen.getByTestId('btn-by-type'));
+    expect(screen.getByTestId('type-pick-jug')).toHaveTextContent('1 to check');
+    expect(screen.getByTestId('type-pick-crimp')).toHaveTextContent('1 to check');
+    expect(screen.getByTestId('type-pick-sloper')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('type-pick-jug'));
+    expect(screen.getByTestId('type-tile-1001')).toBeInTheDocument();
+    expect(screen.queryByTestId('type-tile-1002')).not.toBeInTheDocument();
+    expect(screen.getByTestId('btn-type-confirm')).toHaveTextContent('Confirm 1 as Jug');
+    // Mock placement 1001 has no LED in the real map — the controls still render.
+    expect(screen.getByTestId('ble-stub')).toBeInTheDocument();
+  });
+
+  it('untagging a hold (tile or board) removes it from the confirm', () => {
+    render(<ClassifyPage />);
+    fireEvent.click(screen.getByTestId('btn-by-type'));
+    fireEvent.click(screen.getByTestId('type-pick-crimp'));
+
+    fireEvent.click(screen.getByTestId('type-tile-1002'));
+    expect(screen.getByTestId('type-tile-1002')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('btn-type-confirm')).toBeDisabled();
+    expect(screen.getByTestId('type-untagged-note')).toHaveTextContent('1 untagged');
+
+    // Tapping it on the board tags it back.
+    fireEvent.click(screen.getByTestId('hold-1002'));
+    expect(screen.getByTestId('type-tile-1002')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('btn-type-confirm')).not.toBeDisabled();
+  });
+
+  it('confirms the whole type in one call, and Undo deletes it again', async () => {
+    const { deleteClassification } = jest.requireMock('@/app/lib/api');
+    render(<ClassifyPage />);
+    fireEvent.click(screen.getByTestId('btn-by-type'));
+    fireEvent.click(screen.getByTestId('type-pick-jug'));
+    fireEvent.click(screen.getByTestId('btn-type-confirm'));
+
+    await waitFor(() =>
+      expect(bulkImportClassifications).toHaveBeenCalledWith([{ placement_id: 1001, category: 'jug' }]),
+    );
+    expect(screen.getByTestId('progress-text').textContent).toBe('1 / 3');
+    // Back on the picker, jug is done.
+    await waitFor(() => expect(screen.getByTestId('type-pick-jug')).toBeDisabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(deleteClassification).toHaveBeenCalledWith(1001));
+    expect(screen.getByTestId('progress-text').textContent).toBe('0 / 3');
+  });
+
+  it('a failed save rolls back and says so', async () => {
+    (bulkImportClassifications as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    render(<ClassifyPage />);
+    fireEvent.click(screen.getByTestId('btn-by-type'));
+    fireEvent.click(screen.getByTestId('type-pick-jug'));
+    fireEvent.click(screen.getByTestId('btn-type-confirm'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('toast')).toHaveTextContent('Could not save'),
+    );
+    expect(screen.getByTestId('progress-text').textContent).toBe('0 / 3');
   });
 });

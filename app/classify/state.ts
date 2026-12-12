@@ -15,6 +15,7 @@ export interface ClassifyState {
 
 export type ClassifyAction =
   | { type: 'CLASSIFY'; placementId: number; category: Category }
+  | { type: 'CLASSIFY_MANY'; items: { placementId: number; category: Category }[] }
   | { type: 'SKIP'; placementId: number }
   | { type: 'UNSKIP'; placementId: number }
   | { type: 'RESET' }
@@ -84,6 +85,12 @@ export function reducer(state: ClassifyState, action: ClassifyAction): ClassifyS
         // Classifying implicitly removes the skip flag.
         skipped: state.skipped.filter((id) => id !== action.placementId),
       };
+    case 'CLASSIFY_MANY': {
+      const classifications = { ...state.classifications };
+      for (const it of action.items) classifications[it.placementId] = it.category;
+      const done = new Set(action.items.map((it) => it.placementId));
+      return { ...state, classifications, skipped: state.skipped.filter((id) => !done.has(id)) };
+    }
     case 'SKIP': {
       if (state.skipped.includes(action.placementId)) return state;
       // Remove any existing classification when skipping.

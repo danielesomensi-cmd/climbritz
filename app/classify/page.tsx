@@ -8,6 +8,7 @@ import AuthGuard from '@/components/AuthGuard';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
+import Toast from '@/components/ui/Toast';
 import {
   bulkImportClassifications,
   deleteClassification,
@@ -35,6 +36,8 @@ import {
   saveReviewStats,
   type Confidence,
 } from './review';
+import { pendingByType, toConfirm, toggleRejected } from './by-type';
+import TypeReviewPanel from './type-review-panel';
 
 const CONFIDENCE_LABEL: Record<Confidence, string> = {
   high: 'fairly sure',
@@ -69,6 +72,15 @@ function ClassifyContent() {
   const [reviewQueue, setReviewQueue] = useState<number[] | null>(null);
   const [reviewIndex, setReviewIndex] = useState(0);
   const [batchStats, setBatchStats] = useState({ confirmed: 0, changed: 0 });
+  // HC-VERIFY — confirm a whole proposed type at a time. null = off,
+  // 'pick' = type picker, a Category = that type's holds.
+  const [typeMode, setTypeMode] = useState<Category | 'pick' | null>(null);
+  const [rejected, setRejected] = useState<Set<number>>(() => new Set());
+  const [untagged, setUntagged] = useState<number[]>([]);
+  const [typeSaving, setTypeSaving] = useState(false);
+  const [undo, setUndo] = useState<{ ids: number[]; prev: ClassifyState; message: string } | null>(
+    null,
+  );
 
   // Auto-dismiss the toast.
   useEffect(() => {
@@ -122,8 +134,22 @@ function ClassifyContent() {
   // Build the color map that drives the board overlay: every classified hold
   // gets its category fill color, every skipped hold gets a dark muted fill.
   // Unclassified holds are left undefined → default gray styling.
+  const byType = useMemo(
+    () => pendingByType(ALL_HOLDS, state.classifications, state.skipped),
+    [state.classifications, state.skipped],
+  );
+  const typeCategory: Category | null =
+    typeMode !== null && typeMode !== 'pick' ? typeMode : null;
+
   const holdColors = useMemo(() => {
     const map: Record<number, string> = {};
+    if (typeCategory) {
+      // Only the holds of the type under review: its color, gray when untagged.
+      for (const id of byType[typeCategory]) {
+        map[id] = rejected.has(id) ? '#52525b' : CATEGORY_FILL[typeCategory];
+      }
+      return map;
+    }
     for (const [idStr, cat] of Object.entries(state.classifications)) {
       map[Number(idStr)] = CATEGORY_FILL[cat];
     }
@@ -131,7 +157,7 @@ function ClassifyContent() {
       map[id] = '#52525b'; // zinc-600 — dim but distinct from "not touched yet" gray
     }
     return map;
-  }, [state.classifications, state.skipped]);
+  }, [state.classifications, state.skipped, typeCategory, byType, rejected]);
 
   const currentCategory: Category | undefined = selected
     ? state.classifications[selected.placement_id]
@@ -177,6 +203,7 @@ function ClassifyContent() {
   const reviewRef = useRef<HTMLDivElement | null>(null);
   const startReview = () => {
     setSelected(null);
+    setTypeMode(null);
     // Bring the question into view (it sits below the header + board on phones).
     setTimeout(() => reviewRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
     setReviewQueue(buildReviewQueue(ALL_HOLDS, state.classifications, state.skipped));
@@ -202,6 +229,79 @@ function ClassifyContent() {
       });
     }
     setReviewIndex((i) => i + 1);
+  };
+
+  // ── HC-VERIFY: confirm by type ────────────────────────────────────────────
+  const openTypeMode = () => {
+    setSelected(null);
+    setReviewQueue(null);
+    setRejected(new Set());
+    setTypeMode('pick');
+    setTimeout(() => reviewRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  const pickType = (category: Category) => {
+    setRejected(new Set());
+    setTypeMode(category);
+  };
+
+  const toggleTypeHold = (placementId: number) => {
+    if (!typeCategory || !byType[typeCategory].includes(placementId)) return;
+    setRejected((r) => toggleRejected(r, placementId));
+  };
+
+  const confirmType = async () => {
+    if (!typeCategory) return;
+    const ids = toConfirm(byType[typeCategory], rejected);
+    if (ids.length === 0) return;
+    const label = CATEGORIES.find((c) => c.value === typeCategory)?.label ?? typeCategory;
+    const prev = state;
+    const items = ids.map((placementId) => ({ placementId, category: typeCategory }));
+    setTypeSaving(true);
+    dispatch({ type: 'CLASSIFY_MANY', items });
+    try {
+      await bulkImportClassifications(
+        items.map((it) => ({ placement_id: it.placementId, category: it.category })),
+      );
+      setUntagged((u) => [...u, ...Array.from(rejected).filter((id) => !u.includes(id))]);
+      setRejected(new Set());
+      setTypeMode('pick');
+      setUndo({ ids, prev, message: `Saved ${ids.length} as ${label}.` });
+    } catch {
+      dispatch({ type: 'RESTORE', state: prev });
+      setToast('Could not save — please retry.');
+    } finally {
+      setTypeSaving(false);
+    }
+  };
+
+  const undoTypeConfirm = async () => {
+    if (!undo) return;
+    const { ids, prev } = undo;
+    setUndo(null);
+    dispatch({ type: 'RESTORE', state: prev });
+    try {
+      await Promise.all(ids.map((id) => deleteClassification(id)));
+    } catch {
+      // Some deletes failed: re-read the backend so the screen shows the truth.
+      setToast('Could not undo everything — please retry.');
+      listClassifications()
+        .then((rows) => dispatch({ type: 'RESTORE', state: stateFromRows(rows) }))
+        .catch(() => {});
+    }
+  };
+
+  const reviewUntagged = () => {
+    const still = untagged.filter(
+      (id) => state.classifications[id] === undefined && SUGGESTIONS[id] !== undefined,
+    );
+    setUntagged([]);
+    setTypeMode(null);
+    if (still.length === 0) return;
+    setSelected(null);
+    setReviewQueue(still);
+    setReviewIndex(0);
+    setBatchStats({ confirmed: 0, changed: 0 });
   };
 
   const handleSkip = async () => {
@@ -327,6 +427,11 @@ function ClassifyContent() {
               ✨ Review AI suggestions
             </Button>
           )}
+          {pendingSuggestions > 0 && (
+            <Button variant="primary" data-testid="btn-by-type" onClick={openTypeMode}>
+              Confirm by type
+            </Button>
+          )}
           <Button variant="secondary" data-testid="btn-next" onClick={jumpToNext} disabled={isDone}>
             Next unclassified →
           </Button>
@@ -409,14 +514,43 @@ function ClassifyContent() {
               holdColors={holdColors}
               size="full"
               onHoldClick={(h) => {
+                if (typeMode !== null) {
+                  toggleTypeHold(h.placement_id);
+                  return;
+                }
                 if (reviewQueue) return; // the review card drives the selection
                 setSelected(h);
               }}
             />
           </div>
 
+          {/* HC-VERIFY panel — first on mobile, like the review card. */}
+          {typeMode !== null && (
+            <div ref={reviewRef} className="order-first md:order-none scroll-mt-4">
+              <TypeReviewPanel
+                pending={byType}
+                category={typeCategory}
+                rejected={rejected}
+                untagged={untagged.filter((id) => state.classifications[id] === undefined)}
+                saving={typeSaving}
+                onPickType={pickType}
+                onBack={() => {
+                  setRejected(new Set());
+                  setTypeMode('pick');
+                }}
+                onClose={() => {
+                  setRejected(new Set());
+                  setTypeMode(null);
+                }}
+                onToggle={toggleTypeHold}
+                onConfirm={confirmType}
+                onReviewUntagged={reviewUntagged}
+              />
+            </div>
+          )}
+
           {/* HC-REVIEW card — first on mobile so the question sits above the board. */}
-          {reviewQueue && (
+          {reviewQueue && typeMode === null && (
             <div ref={reviewRef} className="order-first md:order-none scroll-mt-4">
             <Card
               data-testid="review-panel"
@@ -526,7 +660,7 @@ function ClassifyContent() {
           )}
 
           {/* Detail panel */}
-          {!reviewQueue && (
+          {!reviewQueue && typeMode === null && (
           <Card
             data-testid="classify-panel"
             className="border-border-strong p-4 min-h-[320px] flex flex-col gap-3"
@@ -648,6 +782,16 @@ function ClassifyContent() {
               </div>
             </div>
           </div>
+        )}
+
+        {undo && (
+          <Toast
+            message={undo.message}
+            actionLabel="Undo"
+            onAction={undoTypeConfirm}
+            onDismiss={() => setUndo(null)}
+            toastKey={undo.ids.join(',')}
+          />
         )}
 
         {/* Toast */}
