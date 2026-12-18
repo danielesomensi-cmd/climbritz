@@ -2,6 +2,7 @@
 
 import { ClerkProvider } from '@clerk/clerk-react';
 import { useRouter } from 'next/navigation';
+import PasswordSaver from './PasswordSaver';
 import RememberEmail from './RememberEmail';
 import ReturnToRedirect from './ReturnToRedirect';
 
@@ -69,6 +70,7 @@ export default function ClerkSpaProvider({ children }: { children: React.ReactNo
       allowedRedirectProtocols={CLERK_ALLOWED_REDIRECT_PROTOCOLS}
     >
       <RememberEmail />
+      <PasswordSaver />
       <ReturnToRedirect />
       {children}
     </ClerkProvider>

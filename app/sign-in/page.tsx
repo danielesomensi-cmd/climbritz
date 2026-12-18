@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SignIn } from "@clerk/clerk-react";
-import AuthShell, { clerkAppearance } from "@/components/AuthShell";
+import AuthShell, { nativeClerkAppearance, webClerkAppearance } from "@/components/AuthShell";
+import SocialSignIn from "@/components/SocialSignIn";
 import { getLastEmail } from "@/lib/auth/last-email";
+import { getNativePlatform, type NativePlatform } from "@/lib/auth/native-auth";
 
 // A019: Clerk widget for static-export builds.
 // We deliberately import from @clerk/clerk-react (not @clerk/nextjs) —
@@ -29,12 +31,13 @@ import { getLastEmail } from "@/lib/auth/last-email";
 // "Create an account" entry sits above it (Clerk's own link is in the footer,
 // easy to miss). Returning users don't get the extra line.
 export default function SignInPage() {
-  const [ready, setReady] = useState(false);
+  const [platform, setPlatform] = useState<NativePlatform | null>(null);
+  const ready = platform !== null;
   const [lastEmail, setLastEmail] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     setLastEmail(getLastEmail());
-    setReady(true);
+    setPlatform(getNativePlatform());
   }, []);
 
   return (
@@ -51,10 +54,11 @@ export default function SignInPage() {
           </Link>
         </p>
       )}
+      {platform === "ios" && <SocialSignIn />}
       {ready && (
         <SignIn
           routing="hash"
-          appearance={clerkAppearance}
+          appearance={platform === "web" ? webClerkAppearance : nativeClerkAppearance}
           initialValues={lastEmail ? { emailAddress: lastEmail } : undefined}
         />
       )}

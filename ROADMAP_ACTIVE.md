@@ -1,5 +1,5 @@
 # Climbritz — Active Roadmap
-> Last updated: 2026-12-12
+> Last updated: 2026-12-18
 > Strategy: AI Climbing Companion — Discovery (free) + Coach (paid)
 > Forward plan only, ordered Now → Next → Later → Backlog. Completed-brief detail lives in `PROJECT_STATUS.md`; completed roadmap sections are archived in `docs/archive/ROADMAP_ARCHIVE.md`.
 
@@ -63,7 +63,8 @@ Three levels of coaching intelligence (Coach tier):
 ## 🟢 Now — 1.1.0 live on the App Store, device checks
 
 - [ ] **App Review attachments** — screen recordings of BLE + video analysis (carried over from the A-STORE-PROD-001 Daniele item; its archive/upload, metadata, screenshots and privacy questionnaire parts were done for 1.1.0 on 2026-11-29).
-- [ ] **Password AutoFill on a real iPhone** — shipped since build 33 (B-AUTH-PERSIST C); still to verify that iOS offers the saved password in the Clerk form.
+- [ ] **AUTH-GOOGLE — Google / Apple sign-in + "Save password?" on iOS** — code done, JS flow verified end-to-end on the Clerk dev instance. Left: run the native part on the iPhone; production credentials (Google OAuth client, Apple connection with the Bundle ID) and switch-on in Clerk; TestFlight build.
+- [ ] **Password AutoFill on a real iPhone** — filling shipped since build 33 (B-AUTH-PERSIST C), saving with AUTH-GOOGLE; verify that iOS saves and then offers the password in the Clerk form.
 - [ ] **1.1.0 on a real Android device** — guest mode, return after sign-in, generator feedback (GUEST-1 / GEN-3 were never tried on Android).
 - [ ] **ARCADE-001 follow-up:** on-device check — WebGL frame rate (the game steps quality down on its own) and iframe touch/tap latency on iOS WKWebView + Android WebView; re-run `scripts/sync-deadpoint.sh` after Deadpoint changes before a release.
 - [ ] **DISC-GRADE + DISC-2 on a real iPhone (1.2.0)** — grade strip scrolls smoothly with "Any" pinned, My grade, sort select (native picker), Done/Project toggle row, grade/angle remembered after force-quitting the app.
@@ -78,7 +79,7 @@ Three levels of coaching intelligence (Coach tier):
 - [ ] **Play Store production promotion** — needs 12 closed-testing testers for 14 days (carried over from A-STORE-PROD-001 "Second pass").
 - [ ] **Play Console** — finish Internal Testing setup (App content / Data safety / Content rating, Store listing assets: 512×512 icon + feature graphic + screenshots).
 - [ ] **Follow-up — no cost cap on video analysis.** A consequence of Phase 1's finding: with no quota *and* no rate limit, Gemini spend is unbounded per user. Not a review risk, but worth a bound before any Reddit-scale launch.
-- [ ] **B-AUTH-PERSIST follow-ups** — (A) Clerk session max lifetime stays at 7 days: the setting is **Pro-only** (Hobby plan), revisit if we upgrade; (C, Android) `assetlinks.json` with the Play App Signing SHA-256; confirm sign-up on a real Android device.
+- [ ] **B-AUTH-PERSIST follow-ups** — (A) Clerk session max lifetime stays at 7 days: the setting is **Pro-only** (Hobby plan), revisit if we upgrade; (Android) Google sign-in, hidden in the app for now; (C, Android) `assetlinks.json` with the Play App Signing SHA-256; confirm sign-up on a real Android device.
 
 ### Phase 3.5 — Soft Launch & Community Validation
 

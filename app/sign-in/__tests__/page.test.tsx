@@ -9,6 +9,13 @@ jest.mock('@clerk/clerk-react', () => ({
   },
 }));
 
+let platform = 'web';
+jest.mock('@/lib/auth/native-auth', () => ({ getNativePlatform: () => platform }));
+jest.mock('@/components/SocialSignIn', () => ({
+  __esModule: true,
+  default: () => <div data-testid="social-sign-in" />,
+}));
+
 import SignInPage from '../page';
 import { LAST_EMAIL_KEY } from '@/lib/auth/last-email';
 
@@ -16,6 +23,7 @@ describe('Sign-in page — remember email (B-AUTH-PERSIST)', () => {
   beforeEach(() => {
     localStorage.clear();
     signInProps.mockClear();
+    platform = 'web';
   });
 
   it('prefills the last email used on this device', () => {
@@ -44,5 +52,17 @@ describe('Sign-in page — remember email (B-AUTH-PERSIST)', () => {
       'href',
       '/sign-up',
     );
+  });
+
+  it.each([
+    ['ios', true, true],
+    ['android', false, true],
+    ['web', false, false],
+  ])('on %s: app buttons %s, Clerk social buttons hidden %s', (p, appButtons, clerkHidden) => {
+    platform = p;
+    render(<SignInPage />);
+    expect(screen.queryByTestId('social-sign-in') !== null).toBe(appButtons);
+    const { elements } = signInProps.mock.calls.at(-1)![0].appearance;
+    expect(elements.socialButtonsRoot?.display === 'none').toBe(clerkHidden);
   });
 });

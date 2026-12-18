@@ -1,6 +1,6 @@
 # Climbritz — Architecture
 
-> Last updated: 2026-12-12
+> Last updated: 2026-12-18
 
 ---
 
@@ -324,7 +324,7 @@ Structured response stored as JSON in video_uploads.form_analysis
 ## Authentication Flow (A020)
 
 Sign-in / sign-up: Clerk-hosted widget at /sign-in (and /sign-up).
-  → email + password, with a 6-digit email code only at sign-up (B021). Google OAuth + magic links disabled — they break the iOS WebView.
+  → email + password, with a 6-digit email code only at sign-up (B021). Magic links disabled. Google / Apple (AUTH-GOOGLE): in the iOS app through an in-app plugin (`ios/App/App/NativeAuthPlugin.swift`) because OAuth cannot run in the WebView; buttons appear only for providers enabled in Clerk. Details: docs/CLERK_CAPACITOR_AUTH.md, Gate 5.
   → Production Clerk on custom domain clerk.climbritz.app (pk_live). The Capacitor WebView is served on app.climbritz.app so the SameSite=Lax session cookie stays same-site. Per-platform origin gotchas: docs/CLERK_CAPACITOR_AUTH.md.
   → after sign-in, ClerkProvider establishes a session and redirects to / ; ReturnToRedirect then replaces the route with the screen the user came from, when one was remembered.
 

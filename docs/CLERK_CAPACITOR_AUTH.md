@@ -98,8 +98,8 @@ Not an allowlist problem, so none of the three gates above catches it:
   needed). Being asked to log in again comes from the Clerk **session maximum
   lifetime (7 days)** — a dashboard setting, not an app bug.
 
-- **Password AutoFill (iOS) — shipped since build 33, not yet verified on a
-  device.** The entitlement is wired into both build configurations; it needs
+- **Password AutoFill (iOS) — filling shipped since build 33, not yet verified on
+  a device; saving: see Gate 5.** The entitlement is wired into both build configurations; it needs
   an Apple account signed in to Xcode so automatic signing can keep a profile
   with Associated Domains (build 31 failed to archive without one).
   `ios/App/App/App.entitlements` declares
@@ -109,7 +109,41 @@ Not an allowlist problem, so none of the three gates above catches it:
   `climbritz.app` is then offered inside the app. The app never stores it.
   The 7-day session lifetime cannot be raised on the Hobby plan (Pro-only).
 
-How it was reproduced without Safari Web Inspector: debug build on the iOS
+---
+
+## Gate 5 — Google / Apple sign-in and "Save password?" on iOS (AUTH-GOOGLE, Dec 2026)
+
+A WKWebView cannot do any of these three by itself, so the app has its own small
+plugin (`ios/App/App/NativeAuthPlugin.swift`, registered by `MainViewController`,
+JS side `lib/auth/native-auth.ts`; AuthenticationServices only, no SDK):
+
+- **Google.** Google blocks OAuth in embedded WebViews (`disallowed_useragent`),
+  so the page opens in `ASWebAuthenticationSession`. clerk-js creates the attempt
+  in the WebView, the sheet completes it, `attempt.reload()` in the WebView then
+  reads the finished session (the two browsers share no cookies — not needed).
+  **Trap:** Clerk answers `invalid_url_scheme` at the *end* of the flow if the
+  redirect is `app.climbritz://…` (browser clients get http/https only), while the
+  session is already created — it looks like success from the API and leaves the
+  sheet open. Hence `https://climbritz.app/app-callback.html`, a static page that
+  bounces to `app.climbritz://sso-callback`. It must be live on the website.
+- **Apple.** Native sheet → identity token → `signIn.create({strategy:
+  'oauth_token_apple'})`. Required next to Google by App Store Guideline 4.8.
+  Needs the `com.apple.developer.applesignin` entitlement and, in Clerk, the
+  Apple connection with the app's Bundle ID.
+- **Save password.** iOS shows no prompt for a form in a WKWebView.
+  `components/PasswordSaver.tsx` keeps the typed password in memory until the
+  sign-in succeeds, then calls `savePassword` for `climbritz.app`; iOS asks the
+  user. It is never written to storage.
+
+**Buttons follow the Clerk dashboard:** `<SocialSignIn>` lists only the enabled
+providers. In the app Clerk's own in-widget social buttons are hidden
+(`nativeClerkAppearance`); on the web they are used, minus Apple.
+⚠️ **App versions older than this one do not hide them:** enabling a provider on
+the production instance makes a button appear there that cannot work.
+
+**Android:** no Google/Apple yet (buttons hidden, email + password only).
+
+How Gate 4 was reproduced without Safari Web Inspector: debug build on the iOS
 Simulator with a temporary script injected into the synced `ios/App/App/public`
 copy (never committed) that logs Clerk fetches + `history` calls to a local
 server. Android has a real `https` origin, so this gate does not apply there.
@@ -162,7 +196,7 @@ server. Android has a real `https` origin, so this gate does not apply there.
 
 - Clerk **production** instance, custom domain `clerk.climbritz.app` (`pk_live`/`sk_live`).
 - Auth: **email + password**, 6-digit email code **only at sign-up**. Google
-  OAuth, magic links, and bot protection all **disabled**.
+  OAuth, magic links, and bot protection all **disabled** (Google: see Gate 5).
 - `capacitor.config.ts`: `server.hostname = app.climbritz.app`,
   `androidScheme: 'https'`, `iosScheme: 'https'` (iOS ignores the scheme but the
   hostname is what matters), `allowNavigation` includes the Clerk hosts.

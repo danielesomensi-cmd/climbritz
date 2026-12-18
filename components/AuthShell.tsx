@@ -23,6 +23,27 @@ export const clerkAppearance = {
   },
 };
 
+// Inside the app Clerk's own social buttons cannot work: their redirect never
+// comes back to the WebView. They are hidden there and, on iOS, replaced by
+// <SocialSignIn> above the widget.
+export const nativeClerkAppearance = {
+  ...clerkAppearance,
+  elements: {
+    socialButtonsRoot: { display: 'none' },
+    dividerRow: { display: 'none' },
+  },
+};
+
+// Sign in with Apple is set up for the iOS app only, so the website keeps
+// Clerk's Google button and drops the Apple one.
+export const webClerkAppearance = {
+  ...clerkAppearance,
+  elements: {
+    socialButtonsBlockButton__apple: { display: 'none' },
+    socialButtonsIconButton__apple: { display: 'none' },
+  },
+};
+
 export default function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center pt-safe pb-4 px-4">
