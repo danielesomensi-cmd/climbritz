@@ -132,3 +132,16 @@ The failure modes above are not hypothetical. On 2026-05-29, shipping build 3:
    issue was running in a background shell that can't see Xcode's account. → Always
    run from `Terminal.app`. Also documented here: the password convention switched
    to "keep a stable password" the same day.
+
+## Xcode just updated itself and `simctl` / `devicectl` hang
+
+Seen on 2026-12-18 (Xcode 27.3): `xcodebuild -checkFirstLaunchStatus` returns 69
+and the log says *CoreSimulator is out of date*. The component installer needs the
+Mac password (open Xcode → Install), so it cannot be done remotely. Until then:
+
+- `-destination 'generic/platform=iOS'` builds, signs and archives normally.
+- The simulator still works through the already installed tool:
+  `/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl`
+  (build with `-sdk iphonesimulator -destination 'generic/platform=iOS Simulator'`,
+  then `boot` / `install` / `launch --console-pty` / `io … screenshot`).
+- The real-iPhone launch check is **not** possible: say so in the release row.

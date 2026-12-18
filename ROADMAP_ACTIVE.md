@@ -63,7 +63,7 @@ Three levels of coaching intelligence (Coach tier):
 ## 🟢 Now — 1.1.0 live on the App Store, device checks
 
 - [ ] **App Review attachments** — screen recordings of BLE + video analysis (carried over from the A-STORE-PROD-001 Daniele item; its archive/upload, metadata, screenshots and privacy questionnaire parts were done for 1.1.0 on 2026-11-29).
-- [ ] **AUTH-GOOGLE — Google / Apple sign-in + "Save password?" on iOS** — code done, JS flow verified end-to-end on the Clerk dev instance. Left: run the native part on the iPhone; production credentials (Google OAuth client, Apple connection with the Bundle ID) and switch-on in Clerk; TestFlight build.
+- [ ] **AUTH-GOOGLE — Google / Apple sign-in + "Save password?" on iOS** — in iOS build 38 (TestFlight, internal testers), verified on the simulator + Clerk dev instance. Left: launch and "Save password?" on the real iPhone; production credentials (Google OAuth client, Apple connection with the Bundle ID) and switch-on in Clerk — the buttons then appear in build 38 with no new build, but older app versions show a dead one; then "Public Beta".
 - [ ] **Password AutoFill on a real iPhone** — filling shipped since build 33 (B-AUTH-PERSIST C), saving with AUTH-GOOGLE; verify that iOS saves and then offers the password in the Clerk form.
 - [ ] **1.1.0 on a real Android device** — guest mode, return after sign-in, generator feedback (GUEST-1 / GEN-3 were never tried on Android).
 - [ ] **ARCADE-001 follow-up:** on-device check — WebGL frame rate (the game steps quality down on its own) and iframe touch/tap latency on iOS WKWebView + Android WebView; re-run `scripts/sync-deadpoint.sh` after Deadpoint changes before a release.
